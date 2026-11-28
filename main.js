@@ -93,7 +93,13 @@
     animating = true;
     if (!raf) raf = requestAnimationFrame(step);
   }
-  const goTo = (el) => go(panelPos(el));
+  // horizontal: if a panel's app window would be cut at the right edge, stop where the whole window shows
+  const goTo = (el) => {
+    let x = panelPos(el);
+    const w = !V && $(".win--engine", el);
+    if (w) { const r = w.getBoundingClientRect(); x = clamp(r.right + track.scrollLeft - innerWidth + 40, x, el.offsetLeft + el.offsetWidth - innerWidth); }
+    go(x);
+  };
   function stopGlide() { if (animating) { cancelAnimationFrame(raf); raf = 0; animating = false; } }
   function canScrollY(el, dy) {
     while (el && el !== track) {
