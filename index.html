@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202611280012">
+<link rel="stylesheet" href="style.css?v=202611281309">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Person","name":"Reinaldo Prado de Camargo","jobTitle":"Head of Strategic Alliances and GTM, Americas & Iberia","worksFor":{"@type":"Organization","name":"Konnect Insights"},"address":{"@type":"PostalAddress","addressLocality":"São Paulo","addressCountry":"BR"},"knowsLanguage":["en","es","pt"],"sameAs":["https://www.linkedin.com/in/rpradocamargo"]}
 </script>
@@ -139,7 +139,7 @@
     <div class="col col--text">
       <p class="num">02</p>
       <h2 data-i18n="play.h2">Revenue Engine. <span class="muted">Start alone with a phone. Build the company.</span></h2>
-      <p class="lede" data-i18n="play.lede">Cold call, email, post and pitch until you can afford to hire. Then build a team, raise money and live with the quota that comes with it. Your company is saved in this browser.</p>
+      <p class="lede" data-i18n="play.lede">Cold call, email, post and pitch until you can afford to hire. Then manage people, partners, quotas and an AI that keeps getting better. Your company is saved in this browser.</p>
       <button class="btn btn--ink" type="button" id="gameStart" data-i18n="play.start">Start selling</button>
     </div>
     <div class="win win--engine" data-win style="--wx:0px;--wy:0px">
@@ -156,14 +156,18 @@
           <div><dt id="gDayL">day</dt><dd id="gDay">1</dd></div>
         </dl>
         <div class="g2__quota" id="gQuota" hidden><span id="gQuotaTxt"></span><i><b id="gQuotaBar"></b></i></div>
+        <div class="g2__event" id="gEvent" hidden><p aria-live="polite"></p><div class="g2__evbtns"></div><i class="g2__evtime"><b></b></i></div>
         <div class="g2__main">
           <div class="g2__col">
             <h4 id="gYouH">You</h4>
             <p class="g2__funnel" id="gFunnel"></p>
             <div class="g2__acts" id="gActs"></div>
             <p class="g2__toast" id="gToast" aria-live="polite"></p>
+            <h4 id="gProjH" hidden>Projects</h4>
+            <ul class="eng__list" id="gProj"></ul>
             <h4 id="gHireH">Hire</h4>
             <ul class="eng__list" id="gHire"></ul>
+            <p class="g2__cta" id="gCta" hidden><a id="gCtaA" href="https://partnerpilot-rp.pages.dev/" target="_blank" rel="noopener">Need partners to grow like this in real life? Try PartnerPilot ↗</a></p>
             <h4 id="gCoH" hidden>Company</h4>
             <ul class="eng__list" id="gCo"></ul>
           </div>
@@ -304,6 +308,8 @@
       <li><b>US$<span data-count="1.4" data-dec="1">1.4</span>M+</b><p data-i18n="r2">TCV closed in Brazil for Socialbakers, 95% of it from outbound.</p></li>
       <li><b>US$<span data-count="50">50</span>K+</b><p data-i18n="r3">Monthly recurring revenue reached in 2017.</p></li>
       <li class="board__vs"><b>B2W <i>vs</i> Sprinklr</b><p data-i18n="r4">Won it. The largest competitive win in Buzzmonitor's history.</p></li>
+      <li class="board__vs"><b>AT&amp;T <i>vs</i> Sprinklr</b><p data-i18n="r12">Won it at Konnect Insights. My most notable win there.</p></li>
+      <li class="board__recent"><b data-i18n="r13h">Closed lately</b><p data-i18n="r13">Tokio Marine, PagBank, AT&amp;T, Mango TU Financiera, Airolite Chile, Jumeirah Hotel Group in Dubai and Binance, globally. Several of them against Sprinklr.</p></li>
       <li><b>US$<span data-count="250">250</span>K</b><p data-i18n="r5">Pipeline in the first month of AI outreach for LATOKEN.</p></li>
       <li><b>US$<span data-count="12.13" data-dec="2">12.13</span>M</b><p data-i18n="r6">Potential pipeline for Grupo Santillana, 80+ opportunities a month from an SDR team I built.</p></li>
       <li><b>US$<span data-count="800">800</span>K+</b><p data-i18n="r7">ACV pipeline in four months taking Gerentes Digitais to market at Bornlogic.</p></li>
@@ -333,9 +339,9 @@
       <h2 data-i18n="brands.h2">Companies I sold to, partnered with or opened. <span class="muted">Brazil, LATAM and beyond.</span></h2>
     </div>
     <ul class="wall" id="wall">
-      <li>Disney</li><li>Globo</li><li>Ayrton Senna Institute</li><li>Itaú</li><li>Avon</li><li>Heineken</li><li>B2W</li><li>LATAM Airlines</li><li>Pão de Açúcar</li><li>Leroy Merlin</li><li>Salesforce</li><li>Genesys</li><li>Avaya</li><li>Bright Pattern</li><li>Grupo Santillana</li><li>Via Varejo</li><li>Claro</li><li>TIM</li><li>Weleda</li><li>Lojas Colombo</li><li>Kepler</li><li>Univates</li><li>Mercadão dos Óculos</li><li>Armazém Liliani</li>
+      <li>Disney</li><li class="new">AT&amp;T</li><li>Globo</li><li class="new">Binance</li><li>Itaú</li><li class="new">Jumeirah Hotel Group</li><li>Heineken</li><li class="new">Tokio Marine</li><li>Avon</li><li class="new">PagBank</li><li>B2W</li><li>LATAM Airlines</li><li class="new">Mango TU Financiera</li><li>Pão de Açúcar</li><li class="new">Airolite Chile</li><li>Leroy Merlin</li><li>Salesforce</li><li>Ayrton Senna Institute</li><li>Genesys</li><li>Avaya</li><li>Bright Pattern</li><li>Grupo Santillana</li><li>Via Varejo</li><li>Claro</li><li>TIM</li><li>Weleda</li><li>Lojas Colombo</li><li>Kepler</li><li>Univates</li><li>Mercadão dos Óculos</li><li>Armazém Liliani</li><li class="more" data-i18n="brands.more">and many more</li>
     </ul>
-    <p class="small brands__note" data-i18n="brands.note">Names, not logos, because our lawyer asked nicely. Trademarks belong to their owners.</p>
+    <p class="small brands__note" data-i18n="brands.note">Names, not logos, because our lawyer asked nicely. Orange dot: recent closes. Trademarks belong to their owners.</p>
   </section>
 
   <!-- 09 METHOD -->
@@ -428,7 +434,7 @@
   <form class="term__in" id="termForm" autocomplete="off"><label for="termInput">$</label><input id="termInput" spellcheck="false" autocapitalize="off" data-i18n-attr="placeholder:term.ph" placeholder="type help"></form>
 </div>
 
-<script src="i18n.js?v=202611280012" defer></script>
-<script src="main.js?v=202611280012" defer></script>
+<script src="i18n.js?v=202611281309" defer></script>
+<script src="main.js?v=202611281309" defer></script>
 </body>
 </html>
