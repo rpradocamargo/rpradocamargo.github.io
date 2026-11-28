@@ -118,6 +118,8 @@
     const d = (horiz ? e.deltaX : e.deltaY) * unit;
     if (!horiz && canScrollY(e.target, e.deltaY)) return;
     e.preventDefault();
+    // over the game window the wheel only scrolls its own columns, never the page sideways
+    if (e.target.closest && e.target.closest(".win--engine")) return;
     go((animating ? target : track.scrollLeft) + d * (horiz ? 1 : 1.15));
   }, { passive: false });
   track.addEventListener("scroll", () => { if (V) return; if (!animating) { cur = target = track.scrollLeft; } onScroll(); }, { passive: true });
