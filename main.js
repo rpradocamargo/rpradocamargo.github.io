@@ -774,7 +774,7 @@ whatsapp  <a href="https://wa.me/5511954044446" target="_blank" rel="noopener">w
       exit: () => close(),
       hire: () => print(t("term.hire")),
       sudo: (a) => { if (/hire/.test(a)) { print(t("term.sudoOk"), "g"); setTimeout(() => { close(); goTo($("#contact")); }, 600); } else print(t("term.sudoNo"), "d"); },
-      ls: () => print("now/  agent/  slop/  records/  path/  brands/  method/  metrix/  offline/  play/  contact/"),
+      ls: () => print("slop/  play/  now/  agent/  records/  path/  brands/  method/  metrix/  offline/  contact/"),
       goto: (a) => { const id = sections[(a || "").trim().toLowerCase()]; if (!id) return print(t("term.unknown"), "d"); close(); goTo($("#" + id)); },
       slop: () => print(esc(slopParts().map((p) => p[0]).join("")), "d"),
       lang: (a) => { const l = (a || "").trim().toLowerCase().slice(0, 2); if (!LANGS.includes(l)) return print(t("term.langBad"), "d"); applyLang(l, true); print(t("term.lang"), "g"); },
