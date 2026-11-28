@@ -7,30 +7,67 @@
   const coarse = matchMedia("(pointer: coarse)").matches;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-  /* ---------------- timeline data ---------------- */
+  /* ---------------- language ---------------- */
+  const I18N = window.RP_I18N || { html: {}, js: { en: {} } };
+  const LANGS = ["en", "es", "pt"];
+  const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+  const pickLang = () => {
+    const q = new URLSearchParams(location.search).get("lang");
+    if (LANGS.includes(q)) return q;
+    const saved = store.get("rp-lang");
+    if (LANGS.includes(saved)) return saved;
+    const nav = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en"]).map((l) => String(l).slice(0, 2).toLowerCase());
+    return nav.find((l) => LANGS.includes(l)) || "en";
+  };
+  let lang = pickLang();
+  const t = (k) => { const d = I18N.js[lang] || {}; return k in d ? d[k] : I18N.js.en[k]; };
+  const fmtNum = (n) => n.toLocaleString(t("locale"));
+  // English source text comes from the page itself
+  const enHTML = {}, enAttr = {};
+  $$("[data-i18n]").forEach((el) => { enHTML[el.dataset.i18n] ??= el.innerHTML; });
+  $$("[data-i18n-attr]").forEach((el) => el.dataset.i18nAttr.split(";").forEach((pair) => { const [a, k] = pair.split(":"); enAttr[k] ??= el.getAttribute(a); }));
+  $$("[data-i18n-label]").forEach((el) => { enHTML[el.dataset.i18nLabel] ??= el.dataset.label; });
+  const onLang = [];
+  function applyLang(next, save) {
+    lang = LANGS.includes(next) ? next : "en";
+    if (save) store.set("rp-lang", lang);
+    const d = (I18N.html && I18N.html[lang]) || {};
+    const tr = (k, fallback) => (lang !== "en" && k in d ? d[k] : fallback);
+    document.documentElement.lang = lang === "pt" ? "pt-BR" : lang;
+    $$("[data-i18n]").forEach((el) => { el.innerHTML = tr(el.dataset.i18n, enHTML[el.dataset.i18n]); });
+    $$("[data-i18n-attr]").forEach((el) => el.dataset.i18nAttr.split(";").forEach((pair) => { const [a, k] = pair.split(":"); el.setAttribute(a, tr(k, enAttr[k])); }));
+    $$("[data-i18n-label]").forEach((el) => { el.dataset.label = tr(el.dataset.i18nLabel, enHTML[el.dataset.i18nLabel]); });
+    const y = $("#year"); if (y) y.textContent = new Date().getFullYear();
+    $$(".lang [data-lang]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.lang === lang ? "true" : "false"));
+    onLang.forEach((fn) => fn());
+  }
+  $$(".lang [data-lang]").forEach((b) => b.addEventListener("click", () => applyLang(b.dataset.lang, true)));
+
+  /* ---------------- timeline ---------------- */
   const roles = [
-    ["2006", "C&A Brasil", "Senior Consultant", "Redesigned product placement and in-store flow at the Shopping Center Norte store.", "São Paulo"],
-    ["2011", "Econfig", "Founder", "A tech news portal often called the Brazilian TechCrunch, plus a digital studio that also made music.", "Brazil"],
-    ["2015", "Socialbakers / Emplifi", "Strategic AE & Global Mentor", "World's best BDR 2016 and 2017. US$1.4M+ TCV in Brazil, 95% outbound.", "Prague"],
-    ["2015", "Metrix One", "Founder", "Helps international tech companies enter and grow in Brazil and Latin America.", "São Paulo · now"],
-    ["2018", "Bornlogic", "Sales Strategist", "US$800K+ ACV pipeline in four months. Built the sales methodology with the CEO.", "São Paulo"],
-    ["2019", "Mkt Virtual", "SDR Team Lead", "Built an SDR team for Grupo Santillana: 80+ opportunities a month.", "São Paulo"],
-    ["2019", "Buzzmonitor", "Senior Enterprise Consultant", "Won B2W against Sprinklr. Closed Weleda, Mercadão dos Óculos and Univates.", "São Paulo"],
-    ["2020", "Hondana", "Senior Enterprise Strategist", "Pipeline with Itaú, Claro, TIM and 50+ of Brazil's top 100 companies.", "São Paulo"],
-    ["2020", "Polis Consulting", "Head of Marketing & International Sales", "Sold Brandwatch and Hootsuite programs to Avon, Globo and Itaú.", "Switzerland"],
-    ["2021", "Respeecher", "Partnership Development LatAm", "Brought AI voice to Disney, Globo and the Ayrton Senna Institute.", "São Paulo"],
-    ["2021", "BitForex", "Intl. BD & Partnerships Manager", "KOL partnerships and localization from Russian and Mandarin.", "Hong Kong"],
-    ["2022", "Konnect Insights", "Lead, Strategic Partnerships LATAM", "Opened Latin America for an AI omnichannel CX platform.", "São Paulo"],
-    ["2025", "LATOKEN", "AI Sales Automation Consultant", "AI outreach on five channels: US$250K+ pipeline in month one.", "Singapore"],
-    ["2025", "Konnect Insights", "Head of Strategic Alliances & GTM", "Americas and Iberia. Salesforce, Genesys, Avaya, Bright Pattern.", "Global · now"],
-    ["2025", "IBPAD", "Sales Structure & CRM Advisor", "Rebuilt the commercial structure with HubSpot workflows.", "Brasília"],
-    ["2025", "Sonic Minds", "Advisor", "International BD for a Danish sonic branding company.", "Denmark"],
+    ["2006", "C&A Brasil", "Senior Consultant"],
+    ["2011", "Econfig", "Founder"],
+    ["2015", "Socialbakers / Emplifi", "Strategic AE & Global Mentor"],
+    ["2015", "Metrix One", "Founder", true],
+    ["2018", "Bornlogic", "Sales Strategist"],
+    ["2019", "Mkt Virtual", "SDR Team Lead"],
+    ["2019", "Buzzmonitor", "Senior Enterprise Consultant"],
+    ["2020", "Hondana", "Senior Enterprise Strategist"],
+    ["2020", "Polis Consulting", "Head of Marketing & International Sales"],
+    ["2021", "Respeecher", "Partnership Development LatAm"],
+    ["2021", "BitForex", "Intl. BD & Partnerships Manager"],
+    ["2022", "Konnect Insights", "Lead, Strategic Partnerships LATAM"],
+    ["2025", "LATOKEN", "AI Sales Automation Consultant"],
+    ["2025", "Konnect Insights", "Head of Strategic Alliances & GTM", true],
+    ["2025", "IBPAD", "Sales Structure & CRM Advisor"],
+    ["2025", "Sonic Minds", "Advisor"],
   ];
   const tl = $("#timeline");
-  tl.innerHTML = roles.map(([y, co, ro, tx, pl]) => {
-    const now = /now/.test(pl);
-    return `<li><div class="tl__card"><p class="tl__co">${co}</p><p class="tl__ro">${ro}</p><p class="tl__tx">${tx}</p><p class="tl__pl">${pl}</p></div><i class="tl__stem"></i><i class="tl__node${now ? " now" : ""}"></i><span class="tl__yr">${y}</span></li>`;
-  }).join("");
+  const renderTimeline = () => {
+    const txt = t("roles");
+    tl.innerHTML = roles.map(([y, co, ro, now], i) => `<li><div class="tl__card"><p class="tl__co">${co}</p><p class="tl__ro">${ro}</p><p class="tl__tx">${txt[i][0]}</p><p class="tl__pl">${txt[i][1]}</p></div><i class="tl__stem"></i><i class="tl__node${now ? " now" : ""}"></i><span class="tl__yr">${y}</span></li>`).join("");
+  };
+  onLang.push(renderTimeline);
 
   /* ---------------- horizontal scroll engine ---------------- */
   let target = 0, cur = 0, raf = 0, animating = false;
@@ -130,7 +167,7 @@
       lastLabel = label;
       railLabel.textContent = label;
       navLinks.forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + active.id ? "true" : "false"));
-      railHint.innerHTML = x >= m - 4 ? "the end <b>←</b> back" : coarse ? "swipe <b>→</b>" : "scroll <b>→</b>";
+      railHint.innerHTML = x >= m - 4 ? t("rail.end") : coarse ? t("rail.swipe") : t("rail.scroll");
     }
     if (!reduce) for (const el of depthEls) {
       const p = el.closest(".panel");
@@ -138,7 +175,7 @@
       el.style.translate = (off * parseFloat(el.dataset.depth)).toFixed(1) + "px 0";
     }
   }
-  railHint.innerHTML = coarse ? "swipe <b>→</b>" : "scroll <b>→</b>";
+  onLang.push(() => { lastLabel = ""; onScroll(); });
   addEventListener("resize", () => { cur = target = clamp(track.scrollLeft, 0, maxX()); onScroll(); });
   if (location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) requestAnimationFrame(() => { track.scrollLeft = cur = target = el.offsetLeft; }); }
   onScroll();
@@ -148,7 +185,6 @@
   const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const tick = () => { clock.textContent = fmt.format(new Date()); };
   tick(); setInterval(tick, 1000);
-  $("#year").textContent = new Date().getFullYear();
 
   /* ---------------- crosshair ---------------- */
   if (!coarse) {
@@ -185,10 +221,15 @@
     const R = Math.PI / 180;
     const home = [-23.55, -46.63];
     const cities = [
-      ["São Paulo", -23.55, -46.63], ["Mexico City", 19.43, -99.13], ["Bogotá", 4.71, -74.07], ["Lima", -12.05, -77.04],
-      ["Santiago", -33.45, -70.67], ["Buenos Aires", -34.6, -58.38], ["Miami", 25.76, -80.19], ["Madrid", 40.42, -3.7],
-      ["Lisbon", 38.72, -9.14], ["Prague", 50.08, 14.44], ["Copenhagen", 55.68, 12.57], ["Hergiswil", 46.99, 8.3],
-      ["Singapore", 1.35, 103.82], ["Hong Kong", 22.32, 114.17], ["Brasília", -15.79, -47.88],
+      ["São Paulo", -23.55, -46.63],
+      ["Rio de Janeiro", -22.91, -43.17], ["Belo Horizonte", -19.92, -43.94], ["Brasília", -15.79, -47.88], ["Cuiabá", -15.6, -56.1],
+      ["Porto Alegre", -30.03, -51.23], ["Joinville", -26.3, -48.85], ["Fortaleza", -3.73, -38.52], ["Porto Velho", -8.76, -63.9],
+      ["Buenos Aires", -34.6, -58.38], ["Santiago", -33.45, -70.67], ["Lima", -12.05, -77.04], ["Bogotá", 4.71, -74.07], ["Cartagena", 10.39, -75.51],
+      ["Mexico City", 19.43, -99.13], ["Miami", 25.76, -80.19], ["New York", 40.71, -74.01], ["Washington DC", 38.91, -77.04],
+      ["London", 51.51, -0.13], ["Manchester", 53.48, -2.24], ["Madrid", 40.42, -3.7], ["Lisbon", 38.72, -9.14], ["Paris", 48.86, 2.35],
+      ["Amsterdam", 52.37, 4.9], ["Dortmund", 51.51, 7.47], ["München", 48.14, 11.58], ["Hergiswil", 46.99, 8.3], ["Prague", 50.08, 14.44],
+      ["Copenhagen", 55.68, 12.57], ["Moscow", 55.76, 37.62], ["Dubai", 25.2, 55.27], ["Doha", 25.29, 51.53],
+      ["Mumbai", 19.08, 72.88], ["New Delhi", 28.61, 77.21], ["Singapore", 1.35, 103.82], ["Hong Kong", 22.32, 114.17],
     ];
     let lon0 = -50, lat0 = -12, spin = reduce ? 0 : 0.06, drag = null, t0 = performance.now();
     const vec = (lat, lon) => [Math.cos(lat * R) * Math.cos(lon * R), Math.cos(lat * R) * Math.sin(lon * R), Math.sin(lat * R)];
@@ -228,7 +269,7 @@
           const v = [a[0] * A + b[0] * B, a[1] * A + b[1] * B, a[2] * A + b[2] * B];
           const [la2, lo2] = toLL(v); pts.push([la2, lo2, 1 + 0.2 * Math.sin(Math.PI * f) * Math.min(1, om) / Math.max(1, om * om)]);
         }
-        ctx.strokeStyle = "rgba(255,79,31,.75)"; ctx.lineWidth = Math.max(1, w / 700);
+        ctx.strokeStyle = "rgba(255,79,31,.6)"; ctx.lineWidth = Math.max(1, w / 800);
         ctx.beginPath(); let pen = false;
         for (const [la2, lo2, al] of pts) { const [x, y, v] = proj(la2, lo2, al); const vis = v > -0.15 || Math.hypot(x, y) > 1; if (vis) { pen ? ctx.lineTo(cx + x * s, cy + y * s) : ctx.moveTo(cx + x * s, cy + y * s); pen = true; } else pen = false; }
         ctx.stroke();
@@ -238,14 +279,24 @@
         if (pv > -0.15 || Math.hypot(px, py) > 1) { ctx.fillStyle = "#FF4F1F"; ctx.beginPath(); ctx.arc(cx + px * s, cy + py * s, Math.max(2, w / 300), 0, Math.PI * 2); ctx.fill(); }
       });
       // cities
-      ctx.font = `${Math.max(10, Math.round(w / 85))}px "JetBrains Mono", monospace`;
+      const fs = Math.max(10, Math.round(w / 95));
+      ctx.font = `${fs}px "JetBrains Mono", monospace`;
+      const boxes = [];
       cities.forEach(([name, la, lo], i) => {
         const [x, y, v] = proj(la, lo); if (v <= 0) return;
-        const X = cx + x * s, Y = cy + y * s, r = i === 0 ? w / 120 : w / 260;
+        const X = cx + x * s, Y = cy + y * s, r = i === 0 ? w / 120 : w / 300;
         ctx.fillStyle = i === 0 ? "#FF4F1F" : "#F1EFE8"; ctx.strokeStyle = "#0F0F0D"; ctx.lineWidth = Math.max(1, w / 900);
         ctx.beginPath(); ctx.arc(X, Y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         if (i === 0) { ctx.beginPath(); ctx.arc(X, Y, r * (2 + Math.sin(tt * 2)), 0, Math.PI * 2); ctx.strokeStyle = "rgba(255,79,31,.6)"; ctx.stroke(); }
-        ctx.fillStyle = `rgba(15,15,13,${0.35 + v * 0.6})`; ctx.fillText(name.toUpperCase(), X + r + 6, Y + 4);
+        // label only where it does not collide with one already drawn (São Paulo first)
+        const label = name.toUpperCase(), lw = ctx.measureText(label).width;
+        const hit = (b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+        const right = [X + r + 5, Y - fs * 0.75, X + r + 7 + lw, Y + fs * 0.4], left = [X - r - 7 - lw, right[1], X - r - 5, right[3]];
+        if (i !== 0 && v < 0.25) return;
+        const box = i === 0 || !hit(right) ? right : !hit(left) ? left : null;
+        if (!box) return;
+        boxes.push(box);
+        ctx.fillStyle = `rgba(15,15,13,${0.35 + v * 0.6})`; ctx.fillText(label, box[0] + 1, Y + 4);
       });
     }
     let last = performance.now();
@@ -281,14 +332,8 @@
     const log = $("#agentLog"), pipe = $("#agentPipe"), day = $("#agentDay"), bar = $("#agentBar"), spark = $("#agentSpark"), status = $("#agentStatus");
     const chans = Object.fromEntries($$("#channels li").map((li) => [li.dataset.ch, { li, n: 0, s: $("span", li) }]));
     const names = Object.keys(chans);
-    const verbs = {
-      whatsapp: ["opener sent", "reply received", "follow-up queued", "meeting link shared"],
-      telegram: ["intro sent to project channel", "reply received", "listing deck shared", "follow-up queued"],
-      email: ["sequence step 1 sent", "sequence step 2 sent", "opened, step 3 scheduled", "reply: send terms"],
-      linkedin: ["connection request sent", "accepted, intro sent", "reply received", "moved to email"],
-      webchat: ["visitor qualified", "handoff to human", "call booked", "listing form started"],
-    };
-    let timer = 0, running = false, ran = false;
+    let timer = 0, running = false, ran = false, state = "idle";
+    onLang.push(() => { status.textContent = t("agent." + state); if (!ran) day.textContent = `${t("agent.day")} 00 / 30`; });
     const pad = (n, l = 4) => String(n).padStart(l, "0");
     function line(html) {
       const p = document.createElement("p"); p.innerHTML = html; log.appendChild(p);
@@ -297,9 +342,9 @@
     function run() {
       clearInterval(timer); running = true; ran = true; log.innerHTML = "";
       names.forEach((k) => { chans[k].n = 0; chans[k].s.textContent = "0"; chans[k].li.classList.remove("hot"); });
-      status.textContent = "running"; status.classList.add("live");
-      line(`<span class="t">00:00</span> <span class="g">agent</span> loaded ICP: token projects seeking listings`);
-      line(`<span class="t">00:00</span> <span class="g">agent</span> channels armed: ${names.join(", ")}`);
+      state = "running"; status.textContent = t("agent.running"); status.classList.add("live");
+      line(`<span class="t">00:00</span> <span class="g">agent</span> ${t("agent.loaded")}`);
+      line(`<span class="t">00:00</span> <span class="g">agent</span> ${t("agent.armed")} ${names.join(", ")}`);
       const total = 250000, steps = 30 * 6; let i = 0; const pts = [];
       const tickMs = reduce ? 1 : 55;
       timer = setInterval(() => {
@@ -307,18 +352,18 @@
         const k = names[Math.floor(Math.random() * names.length)], ch = chans[k];
         ch.n++; ch.s.textContent = ch.n;
         names.forEach((n) => chans[n].li.classList.toggle("hot", n === k));
-        const d = Math.ceil(i / 6), v = verbs[k][Math.floor(Math.random() * verbs[k].length)];
-        if (i % 2 === 0 || reduce) line(`<span class="t">day ${pad(d, 2)}</span> <span class="c">${k}</span> lead #${pad(Math.floor(Math.random() * 9000) + 100)} · ${v}`);
+        const vb = t("verbs")[k], d = Math.ceil(i / 6), v = vb[Math.floor(Math.random() * vb.length)];
+        if (i % 2 === 0 || reduce) line(`<span class="t">${t("agent.day")} ${pad(d, 2)}</span> <span class="c">${k}</span> lead #${pad(Math.floor(Math.random() * 9000) + 100)} · ${v}`);
         const f = i / steps, val = Math.round(total * (f * f * (3 - 2 * f)) / 1000) * 1000;
-        pipe.textContent = "US$" + val.toLocaleString("en-US");
-        day.textContent = `day ${pad(d, 2)} / 30`;
+        pipe.textContent = "US$" + fmtNum(val);
+        day.textContent = `${t("agent.day")} ${pad(d, 2)} / 30`;
         bar.style.width = (f * 100) + "%";
         pts.push(`${(f * 300).toFixed(1)},${(50 - (val / total) * 46).toFixed(1)}`); spark.setAttribute("points", "0,50 " + pts.join(" "));
         if (i >= steps) {
           clearInterval(timer); running = false;
-          pipe.textContent = "US$250,000+";
-          line(`<span class="t">day 30</span> <span class="g">done</span> pipeline above US$250,000 in month one`);
-          status.textContent = "complete"; status.classList.remove("live");
+          pipe.textContent = t("agent.final");
+          line(`<span class="t">${t("agent.day")} 30</span> <span class="g">done</span> ${t("agent.done")}`);
+          state = "complete"; status.textContent = t("agent.complete"); status.classList.remove("live");
           names.forEach((n) => chans[n].li.classList.remove("hot"));
         }
       }, tickMs);
@@ -462,57 +507,270 @@
     requestAnimationFrame(scope);
   })();
 
+  /* ---------------- game: Pipeline Pilot ---------------- */
+  (() => {
+    const c = $("#game"), ctx = c.getContext("2d"), isVis = watch(c), bestEl = $("#gameBest");
+    const H = 400, FLOOR = H - 26, WW = 56, SPACING = 260, R = 10;
+    let W = 711, st = "ready", plane, walls, coins, fx, trail, dist, nextWall, score, passed, city, banner, lostTo, endAt = 0, shake = 0, newBest = false;
+    let best = +store.get("rp-pilot-best") || 0;
+    const money = (v) => !v ? "US$0" : v >= 1e6 ? "US$" + (v / 1e6).toLocaleString(t("locale"), { maximumFractionDigits: 2 }) + "M" : "US$" + fmtNum(Math.round(v / 1000)) + "K";
+    const showBest = () => { bestEl.textContent = best ? money(best) : "US$0"; };
+    onLang.push(showBest);
+    // tiny sound, made only after a player action
+    let ac = null;
+    function beep(f, d = 0.07, type = "triangle", v = 0.05, f2) {
+      try {
+        ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+        if (ac.state === "suspended") ac.resume();
+        const t0 = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
+        g.gain.setValueAtTime(v, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+        o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + d + 0.02);
+      } catch {}
+    }
+    function reset() {
+      plane = { x: Math.min(150, W * 0.24), y: H * 0.45, vy: 0 }; walls = []; coins = []; fx = []; trail = [];
+      dist = 0; nextWall = 420; score = 0; passed = 0; city = 0; lostTo = ""; newBest = false;
+      banner = { text: t("game.route")[0], life: 1.6 };
+    }
+    reset();
+    const speed = () => Math.min(300, 175 + passed * 5);
+    const gapSize = () => Math.max(118, 168 - passed * 2.2);
+    function spawn() {
+      const g = gapSize(), top = 40 + Math.random() * (FLOOR - 80 - g);
+      const labels = t("game.walls");
+      walls.push({ x: W + 20, top, g, label: labels[Math.floor(Math.random() * labels.length)], scored: false });
+      if (Math.random() < 0.75) coins.push({ x: W + 20 + WW / 2, y: top + g / 2 + (Math.random() - 0.5) * g * 0.4, taken: false });
+      if (Math.random() < 0.5) coins.push({ x: W + 20 + WW + SPACING / 2, y: 60 + Math.random() * (FLOOR - 120), taken: false });
+    }
+    function flap() {
+      c.focus({ preventScroll: true });
+      if (st === "over") { if (performance.now() - endAt < 450) return; reset(); st = "playing"; }
+      else if (st === "ready") { reset(); st = "playing"; }
+      else if (st === "paused") st = "playing";
+      plane.vy = -330; beep(560, 0.06, "triangle", 0.035, 760);
+    }
+    function crash(label) {
+      st = "over"; endAt = performance.now(); lostTo = label; shake = 10;
+      for (let i = 0; i < 18; i++) fx.push({ x: plane.x, y: plane.y, vx: (Math.random() - 0.5) * 320, vy: (Math.random() - 0.7) * 320, life: 0.9, kind: "bit" });
+      beep(150, 0.45, "sawtooth", 0.06, 50);
+      if (score > best) { best = score; newBest = true; store.set("rp-pilot-best", String(best)); showBest(); }
+    }
+    function update(dt) {
+      for (const p of fx) { p.life -= dt; p.x += (p.vx || 0) * dt; p.y += (p.vy || 0) * dt; if (p.kind === "bit") p.vy += 600 * dt; }
+      fx = fx.filter((p) => p.life > 0);
+      if (banner) { banner.life -= dt; if (banner.life <= 0) banner = null; }
+      shake = Math.max(0, shake - dt * 30);
+      if (st !== "playing") return;
+      const v = speed();
+      dist += v * dt;
+      plane.vy = Math.min(520, plane.vy + 1150 * dt); plane.y += plane.vy * dt;
+      trail.push([plane.x, plane.y]); if (trail.length > 26) trail.shift();
+      trail.forEach((p) => { p[0] -= v * dt; });
+      if (dist >= nextWall) { spawn(); nextWall += SPACING; }
+      walls.forEach((w) => { w.x -= v * dt; });
+      coins.forEach((k) => { k.x -= v * dt; });
+      walls = walls.filter((w) => w.x > -WW - 10); coins = coins.filter((k) => k.x > -20 && !k.taken);
+      if (plane.y < R) { plane.y = R; plane.vy = 0; }
+      if (plane.y > FLOOR - R) return crash(t("game.floor"));
+      for (const w of walls) {
+        if (plane.x + R > w.x && plane.x - R < w.x + WW && (plane.y - R < w.top || plane.y + R > w.top + w.g)) return crash(w.label);
+        if (!w.scored && w.x + WW < plane.x - R) {
+          w.scored = true; passed++; score += 25000;
+          if (passed % 4 === 0) { const r = t("game.route"); city++; banner = { text: r[city % r.length], life: 1.8 }; [660, 880, 1320].forEach((f, i) => setTimeout(() => beep(f, 0.12, "triangle", 0.04), i * 90)); }
+        }
+      }
+      for (const k of coins) {
+        if (!k.taken && Math.hypot(k.x - plane.x, k.y - plane.y) < R + 11) {
+          k.taken = true; score += 10000; beep(990, 0.09, "square", 0.025, 1480);
+          fx.push({ x: k.x, y: k.y, life: 0.5, kind: "ring" }, { x: k.x, y: k.y - 14, vy: -40, life: 0.8, kind: "txt" });
+        }
+      }
+    }
+    const INK = "#0F0F0D", PAPER = "#F1EFE8", ACC = "#FF4F1F";
+    function draw(now) {
+      const { w, h } = fitCanvas(c);
+      const k = h / H; W = w / k;
+      const big = Math.min(46, W / 8), huge = Math.min(64, W / 5.5);
+      ctx.setTransform(k, 0, 0, k, 0, 0);
+      ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
+      ctx.save();
+      if (shake) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+      // grid
+      ctx.lineWidth = 1 / k * 1.2; ctx.strokeStyle = "rgba(15,15,13,.07)";
+      const off = (dist * 0.5) % 40;
+      ctx.beginPath();
+      for (let x = -off; x < W; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, FLOOR); }
+      for (let y = 20; y < FLOOR; y += 40) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+      ctx.stroke();
+      // far ridge (wireframe)
+      ctx.strokeStyle = "rgba(15,15,13,.22)"; ctx.lineWidth = 1;
+      for (let layer = 0; layer < 2; layer++) {
+        const par = layer ? 0.35 : 0.18, base = FLOOR - (layer ? 30 : 70), amp = layer ? 34 : 52;
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 8) { const u = (x + dist * par) / 90; const y = base - amp * (0.5 + 0.5 * Math.sin(u) * Math.cos(u * 0.37 + layer)); x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+        ctx.stroke();
+      }
+      // floor
+      ctx.strokeStyle = INK; ctx.beginPath(); ctx.moveTo(0, FLOOR); ctx.lineTo(W, FLOOR); ctx.stroke();
+      ctx.beginPath();
+      for (let x = -(dist % 24); x < W; x += 24) { ctx.moveTo(x, FLOOR); ctx.lineTo(x - 10, H); }
+      ctx.strokeStyle = "rgba(15,15,13,.35)"; ctx.stroke();
+      // walls
+      ctx.font = `500 10px "JetBrains Mono", monospace`;
+      for (const wl of walls) {
+        const segs = [[0, wl.top], [wl.top + wl.g, FLOOR]];
+        for (const [y0, y1] of segs) {
+          if (y1 - y0 < 1) continue;
+          ctx.fillStyle = PAPER; ctx.fillRect(wl.x, y0, WW, y1 - y0);
+          ctx.save(); ctx.beginPath(); ctx.rect(wl.x, y0, WW, y1 - y0); ctx.clip();
+          ctx.strokeStyle = "rgba(15,15,13,.28)"; ctx.beginPath();
+          for (let d = -y1; d < WW + (y1 - y0); d += 9) { ctx.moveTo(wl.x + d, y0); ctx.lineTo(wl.x + d + (y1 - y0), y1); }
+          ctx.stroke(); ctx.restore();
+          ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.strokeRect(wl.x + 0.5, y0, WW - 1, y1 - y0); ctx.lineWidth = 1;
+        }
+        // cap lines at the gap
+        ctx.fillStyle = INK; ctx.fillRect(wl.x - 4, wl.top - 6, WW + 8, 6); ctx.fillRect(wl.x - 4, wl.top + wl.g, WW + 8, 6);
+        // label on the taller piece
+        const upper = wl.top > FLOOR - wl.top - wl.g;
+        ctx.save();
+        ctx.translate(wl.x + WW / 2 + 4, upper ? wl.top - 14 : wl.top + wl.g + 14);
+        ctx.rotate(-Math.PI / 2); ctx.textAlign = upper ? "left" : "right";
+        const tw = ctx.measureText(wl.label).width;
+        ctx.fillStyle = PAPER; ctx.fillRect(upper ? -3 : -tw - 3, -11, tw + 6, 15);
+        ctx.fillStyle = INK; ctx.fillText(wl.label, 0, 0);
+        ctx.restore();
+      }
+      // coins
+      const tt = now / 1000;
+      for (const kc of coins) {
+        const y = kc.y + Math.sin(tt * 4 + kc.x * 0.05) * 3;
+        ctx.strokeStyle = ACC; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(kc.x, y, 10, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(kc.x, y, 4 + 3 * Math.abs(Math.sin(tt * 3)), 10, 0, 0, Math.PI * 2); ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = ACC; ctx.font = `600 10px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.fillText("$", kc.x, y + 3.5); ctx.textAlign = "left";
+      }
+      // trail
+      if (trail.length > 1) {
+        ctx.strokeStyle = "rgba(255,79,31,.55)"; ctx.setLineDash([3, 5]); ctx.lineWidth = 1.5;
+        ctx.beginPath(); trail.forEach(([x, y], i) => (i ? ctx.lineTo(x - 12, y) : ctx.moveTo(x - 12, y))); ctx.stroke(); ctx.setLineDash([]);
+      }
+      // plane
+      if (!(st === "over" && performance.now() - endAt > 120)) {
+        const yy = st === "ready" ? plane.y + Math.sin(tt * 2.4) * 8 : plane.y;
+        const ang = st === "ready" ? Math.sin(tt * 2.4) * 0.12 : clamp(plane.vy / 700, -0.5, 0.9);
+        ctx.save(); ctx.translate(plane.x, yy); ctx.rotate(ang);
+        ctx.lineJoin = "round"; ctx.lineWidth = 1.6; ctx.strokeStyle = INK;
+        ctx.fillStyle = ACC; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-14, -11); ctx.lineTo(-7, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = PAPER; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-7, 0); ctx.lineTo(-13, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-2, 4); ctx.stroke();
+        ctx.restore();
+      }
+      // effects
+      for (const p of fx) {
+        if (p.kind === "bit") { ctx.strokeStyle = p.life > 0.45 ? ACC : INK; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - (p.vx || 0) * 0.03, p.y - (p.vy || 0) * 0.03); ctx.stroke(); }
+        if (p.kind === "ring") { ctx.strokeStyle = `rgba(255,79,31,${p.life * 2})`; ctx.beginPath(); ctx.arc(p.x, p.y, 10 + (0.5 - p.life) * 60, 0, Math.PI * 2); ctx.stroke(); }
+        if (p.kind === "txt") { ctx.fillStyle = `rgba(15,15,13,${p.life})`; ctx.font = `600 11px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.fillText("+US$10K", p.x, p.y); ctx.textAlign = "left"; }
+      }
+      ctx.restore();
+      // HUD
+      ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillStyle = INK;
+      ctx.fillText(t("game.pipe"), 16, 24);
+      ctx.font = `400 26px "Instrument Serif", Georgia, serif`; ctx.fillText(money(score), 16, 52);
+      ctx.textAlign = "right"; ctx.font = `500 11px "JetBrains Mono", monospace`;
+      const route = t("game.route");
+      ctx.fillText(`${t("game.best")} ${money(Math.max(best, score))}`, W - 16, 24);
+      ctx.fillStyle = "rgba(15,15,13,.6)"; ctx.fillText(`→ ${route[(city + 1) % route.length].toUpperCase()}`, W - 16, 42);
+      ctx.textAlign = "left";
+      // city banner
+      if (banner && st === "playing") {
+        const a = Math.min(1, banner.life * 2);
+        ctx.fillStyle = `rgba(15,15,13,${a})`; ctx.textAlign = "center";
+        ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillText(t("game.landed").toUpperCase(), W / 2, 92);
+        ctx.font = `italic 400 ${Math.min(40, W / 9)}px "Instrument Serif", Georgia, serif`; ctx.fillText(banner.text, W / 2, 130);
+        ctx.textAlign = "left";
+      }
+      // overlays
+      if (st !== "playing") {
+        ctx.fillStyle = "rgba(241,239,232,.82)"; ctx.fillRect(0, 0, W, H);
+        ctx.textAlign = "center"; ctx.fillStyle = INK;
+        if (st === "ready") {
+          ctx.font = `400 ${big}px "Instrument Serif", Georgia, serif`; ctx.fillText(t("game.start"), W / 2, H / 2 - 4);
+          ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillStyle = ACC; ctx.fillText(t("game.keys"), W / 2, H / 2 + 26);
+        } else if (st === "paused") {
+          ctx.font = `400 ${big}px "Instrument Serif", Georgia, serif`; ctx.fillText(t("game.paused"), W / 2, H / 2 - 4);
+          ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillStyle = ACC; ctx.fillText(t("game.resume").toUpperCase(), W / 2, H / 2 + 26);
+        } else {
+          ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillText(`${t("game.lost").toUpperCase()} ${lostTo}`, W / 2, H / 2 - 62);
+          ctx.font = `400 ${huge}px "Instrument Serif", Georgia, serif`; ctx.fillText(money(score), W / 2, H / 2 + 4);
+          ctx.font = `500 11px "JetBrains Mono", monospace`;
+          if (newBest) { ctx.fillStyle = ACC; ctx.fillText(`★ ${t("game.record").toUpperCase()}`, W / 2, H / 2 + 32); ctx.fillStyle = INK; }
+          ctx.fillText(t("game.retry").toUpperCase(), W / 2, H / 2 + 58);
+        }
+        ctx.textAlign = "left";
+      }
+    }
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.033, (now - last) / 1000); last = now;
+      if (isVis()) { update(dt); draw(now); }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+    c.addEventListener("leave", () => { if (st === "playing") st = "paused"; });
+    addEventListener("blur", () => { if (st === "playing") st = "paused"; });
+    c.addEventListener("pointerdown", (e) => { if (e.button > 0) return; e.preventDefault(); flap(); });
+    $("#gameStart").addEventListener("click", () => { go($("#play").offsetLeft); flap(); });
+    // keys: only while the game has focus or a flight is under way; stops the page from scrolling
+    document.addEventListener("keydown", (e) => {
+      if (!$("#term").hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!(e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W" || (e.key === "Enter" && document.activeElement === c))) return;
+      if (!(document.activeElement === c || (st === "playing" && isVis()))) return;
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat) flap();
+    }, true);
+  })();
+
   /* ---------------- terminal ---------------- */
   (() => {
     const term = $("#term"), out = $("#termOut"), form = $("#termForm"), input = $("#termInput"), opener = $("#termOpen");
     let lastFocus = null; const hist = []; let hi = 0;
     const print = (s, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; d.innerHTML = s; out.appendChild(d); out.scrollTop = out.scrollHeight; };
-    const sections = { hello: "hello", now: "now", agent: "agent", records: "records", path: "path", brands: "brands", method: "method", metrix: "metrix", offline: "offline", music: "offline", contact: "contact" };
+    const sections = { hello: "hello", now: "now", agent: "agent", records: "records", path: "path", brands: "brands", method: "method", metrix: "metrix", offline: "offline", music: "offline", play: "play", game: "play", contact: "contact" };
+    const esc = (v) => v.replace(/[<>&]/g, (m) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m]));
     const cmds = {
-      help: () => print(`commands:
-  <span class="c">whoami</span>      who is this
-  <span class="c">now</span>         current role
-  <span class="c">records</span>     wins and numbers
-  <span class="c">languages</span>   en, es, pt
-  <span class="c">contact</span>     email, linkedin, whatsapp
-  <span class="c">goto</span> &lt;section&gt; hello, now, agent, records, path, brands, method, metrix, offline, contact
-  <span class="c">play</span>        a chord
-  <span class="c">clear</span>       clear the screen
-  <span class="c">exit</span>        close`),
-      whoami: () => print("Reinaldo Prado de Camargo. Head of Strategic Alliances & GTM, Americas and Iberia, at Konnect Insights. Founder of Metrix One. São Paulo, Brazil. 20+ years turning technology into revenue in Latin America."),
-      now: () => print("Konnect Insights (AI CXM platform) · alliances with Salesforce, Genesys, Avaya, Bright Pattern · partner enablement from onboarding to upsell."),
-      records: () => print(`<span class="g">2×</span>  world's best BDR, Socialbakers 2016 + 2017
-<span class="g">US$1.4M+</span> TCV in Brazil, 95% outbound
-<span class="g">B2W</span> won against Sprinklr
-<span class="g">US$250K</span> pipeline in 30 days with AI outreach
-<span class="g">US$12.13M</span> potential pipeline for Grupo Santillana`),
-      languages: () => print("English · Español · Português (native or bilingual). 中文: elementary."),
+      help: () => print(t("term.helpHead") + "\n" + t("term.help").map(([c, d]) => `  <span class="c">${esc(c.padEnd(17))}</span>${d}`).join("\n")),
+      whoami: () => print(t("term.whoami")),
+      now: () => print(t("term.now")),
+      records: () => { const r = t("term.records"); print(["2×", "US$1.4M+", "B2W", "US$250K", "US$12.13M"].map((k, i) => `<span class="g">${k}</span>  ${r[i]}`).join("\n")); },
+      languages: () => print(t("term.languages")),
       contact: () => print(`email     <a href="mailto:reinaldo.prado.br@gmail.com">reinaldo.prado.br@gmail.com</a>
 linkedin  <a href="https://www.linkedin.com/in/rpradocamargo" target="_blank" rel="noopener">linkedin.com/in/rpradocamargo</a>
 whatsapp  <a href="https://wa.me/5511954044446" target="_blank" rel="noopener">wa.me/5511954044446</a>`),
       play: () => { $("#chord").click(); print("♪ Cmaj9", "d"); },
       clear: () => { out.innerHTML = ""; },
       exit: () => close(),
-      hire: () => print(`sudo required. try: <span class="c">sudo hire reinaldo</span>`),
-      sudo: (a) => { if (/hire/.test(a)) { print("permission granted. opening contact…", "g"); setTimeout(() => { close(); go($("#contact").offsetLeft); }, 600); } else print("sudo: nice try", "d"); },
-      ls: () => print("now/  agent/  records/  path/  brands/  method/  metrix/  offline/  contact/"),
-      goto: (a) => { const id = sections[(a || "").trim()]; if (!id) return print("unknown section. try: goto records", "d"); close(); go($("#" + id).offsetLeft); },
+      hire: () => print(t("term.hire")),
+      sudo: (a) => { if (/hire/.test(a)) { print(t("term.sudoOk"), "g"); setTimeout(() => { close(); go($("#contact").offsetLeft); }, 600); } else print(t("term.sudoNo"), "d"); },
+      ls: () => print("now/  agent/  records/  path/  brands/  method/  metrix/  offline/  play/  contact/"),
+      goto: (a) => { const id = sections[(a || "").trim().toLowerCase()]; if (!id) return print(t("term.unknown"), "d"); close(); go($("#" + id).offsetLeft); },
+      lang: (a) => { const l = (a || "").trim().toLowerCase().slice(0, 2); if (!LANGS.includes(l)) return print(t("term.langBad"), "d"); applyLang(l, true); print(t("term.lang"), "g"); },
+      game: () => { print(t("term.game"), "g"); setTimeout(() => { close(); go($("#play").offsetLeft); setTimeout(() => $("#game").focus({ preventScroll: true }), reduce ? 0 : 700); }, 300); },
     };
     cmds.cd = cmds.goto; cmds.cv = cmds.records; cmds.music = cmds.play;
     function open() {
       lastFocus = document.activeElement; term.hidden = false;
-      if (!out.childElementCount) print(`RP-OS 1.0 · ${new Date().toDateString()}
-type <span class="c">help</span> to list commands.`, "d");
+      if (!out.childElementCount) print(`RP-OS 1.0 · ${new Date().toDateString()}\n${t("term.boot")}`, "d");
       input.focus();
     }
     function close() { term.hidden = true; (lastFocus || opener).focus({ preventScroll: true }); }
     opener.addEventListener("click", open);
     $("#termClose").addEventListener("click", close);
+    $("#termDot").addEventListener("click", close);
     addEventListener("keydown", (e) => {
       const t = e.target;
       if (e.key === "/" && term.hidden && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) { e.preventDefault(); open(); }
       else if (e.key === "Escape" && !term.hidden) close();
-      else if (!term.hidden && e.key === "Tab") { e.preventDefault(); (document.activeElement === input ? $("#termClose") : input).focus(); }
+      else if (!term.hidden && e.key === "Tab") { e.preventDefault(); const f = [input, $("#termDot"), $("#termClose")]; f[(f.indexOf(document.activeElement) + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
     });
     input.addEventListener("keydown", (e) => {
       if (e.key === "ArrowUp" && hist.length) { e.preventDefault(); hi = Math.max(0, hi - 1); input.value = hist[hi]; }
@@ -522,9 +780,10 @@ type <span class="c">help</span> to list commands.`, "d");
       e.preventDefault();
       const v = input.value.trim(); input.value = ""; if (!v) return;
       hist.push(v); hi = hist.length;
-      print(`<span class="c">$</span> ${v.replace(/[<>&]/g, (m) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m]))}`);
-      const [c0, ...rest] = v.split(/\s+/); const fn = cmds[c0.toLowerCase()];
-      fn ? fn(rest.join(" ")) : print(`command not found: ${c0.replace(/[<>&]/g, "")}. type help`, "d");
+      print(`<span class="c">$</span> ${esc(v)}`);
+      const [c0, ...rest] = v.split(/\s+/); const fn = Object.hasOwn(cmds, c0.toLowerCase()) ? cmds[c0.toLowerCase()] : null;
+      fn ? fn(rest.join(" ")) : print(t("term.notfound").replace("{x}", esc(c0)), "d");
     });
   })();
+  applyLang(lang, false);
 })();
