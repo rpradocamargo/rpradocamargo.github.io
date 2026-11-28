@@ -65,7 +65,7 @@
   const tl = $("#timeline");
   const renderTimeline = () => {
     const txt = t("roles");
-    tl.innerHTML = roles.map(([y, co, ro, now], i) => `<li><div class="tl__card"><p class="tl__co">${co}</p><p class="tl__ro">${ro}</p><p class="tl__tx">${txt[i][0]}</p><p class="tl__pl">${txt[i][1]}</p></div><i class="tl__stem"></i><i class="tl__node${now ? " now" : ""}"></i><span class="tl__yr">${y}</span></li>`).join("");
+    tl.innerHTML = roles.map(([y, co, ro, now], i) => `<li><div class="tl__card${now ? " is-now" : ""}">${now ? `<span class="tl__badge">● ${t("tl.now")}</span>` : ""}<p class="tl__co">${co}</p><p class="tl__ro">${ro}</p><p class="tl__tx">${txt[i][0]}</p><p class="tl__pl">${txt[i][1]}</p></div><i class="tl__stem"></i><i class="tl__node${now ? " now" : ""}"></i><span class="tl__yr">${now ? `${y} → ${t("tl.now")}` : y}</span></li>`).join("");
   };
   onLang.push(renderTimeline);
 
@@ -583,16 +583,16 @@
     onLang.push(() => { if (made) generate(true); });
   })();
 
-  /* ---------------- game: Pipeline Pilot ---------------- */
+  /* ---------------- game: Slop Patrol ----------------
+     LinkedIn phrases fall toward the Publish line. Tap the AI slop to delete it, leave the real deals alone. */
   (() => {
     const c = $("#game"), ctx = c.getContext("2d"), isVis = watch(c), bestEl = $("#gameBest");
-    const H = 400, FLOOR = H - 26, WW = 56, SPACING = 260, R = 10;
-    let W = 711, st = "ready", plane, walls, coins, fx, trail, dist, nextWall, score, passed, city, banner, lostTo, endAt = 0, shake = 0, newBest = false;
-    let best = +store.get("rp-pilot-best") || 0;
-    const money = (v) => !v ? "US$0" : v >= 1e6 ? "US$" + (v / 1e6).toLocaleString(t("locale"), { maximumFractionDigits: 2 }) + "M" : "US$" + fmtNum(Math.round(v / 1000)) + "K";
-    const showBest = () => { bestEl.textContent = best ? money(best) : "US$0"; };
+    const H = 400, LINE = H - 40, CH = 32;
+    const INK = "#0F0F0D", PAPER = "#F1EFE8", ACC = "#FF4F1F", GREEN = "#1E8C55";
+    let W = 711, st = "ready", cards = [], fx = [], banner = null, score = 0, lives = 3, pipe = 0, spawnIn = 0, elapsed = 0, endAt = 0, shake = 0, newBest = false;
+    let best = +store.get("rp-slop-best") || 0;
+    const showBest = () => { bestEl.textContent = String(best); };
     onLang.push(showBest);
-    // tiny sound, made only after a player action
     let ac = null;
     function beep(f, d = 0.07, type = "triangle", v = 0.05, f2) {
       try {
@@ -604,184 +604,128 @@
         o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + d + 0.02);
       } catch {}
     }
-    function reset() {
-      plane = { x: Math.min(150, W * 0.24), y: H * 0.45, vy: 0 }; walls = []; coins = []; fx = []; trail = [];
-      dist = 0; nextWall = 420; score = 0; passed = 0; city = 0; lostTo = ""; newBest = false;
-      banner = { text: t("game.route")[0], life: 1.6 };
-    }
-    reset();
-    const speed = () => Math.min(300, 175 + passed * 5);
-    const gapSize = () => Math.max(118, 168 - passed * 2.2);
+    const cardFont = (px) => `500 ${px}px "Inter Tight", system-ui, sans-serif`;
+    function reset() { cards = []; fx = []; banner = null; score = 0; lives = 3; pipe = 0; spawnIn = 0.3; elapsed = 0; newBest = false; }
+    const fall = () => 34 + Math.min(80, elapsed * 1.5);
+    const every = () => Math.max(0.5, 1.45 - elapsed * 0.017);
     function spawn() {
-      const g = gapSize(), top = 40 + Math.random() * (FLOOR - 80 - g);
-      const labels = t("game.walls");
-      walls.push({ x: W + 20, top, g, label: labels[Math.floor(Math.random() * labels.length)], scored: false });
-      if (Math.random() < 0.75) coins.push({ x: W + 20 + WW / 2, y: top + g / 2 + (Math.random() - 0.5) * g * 0.4, taken: false });
-      if (Math.random() < 0.5) coins.push({ x: W + 20 + WW + SPACING / 2, y: 60 + Math.random() * (FLOOR - 120), taken: false });
+      const good = Math.random() < 0.27;
+      const list = t(good ? "game.good" : "game.slop");
+      const text = pickOne(list);
+      let fs = 14; ctx.font = cardFont(fs);
+      while (fs > 10 && ctx.measureText(text).width + 28 > W - 24) { fs--; ctx.font = cardFont(fs); }
+      const w = Math.min(W - 24, ctx.measureText(text).width + 28);
+      let x = 12;
+      for (let k = 0; k < 8; k++) { x = 12 + Math.random() * Math.max(0, W - 24 - w); if (!cards.some((o) => o.y < CH * 1.8 && x < o.x + o.w + 8 && x + w + 8 > o.x)) break; }
+      cards.push({ x, y: -CH, w, text, fs, good, vy: fall() * (0.85 + Math.random() * 0.3) });
     }
-    function flap() {
+    function shred(k, color) {
+      for (let i = 0; i < 16; i++) fx.push({ kind: "bit", x: k.x + Math.random() * k.w, y: k.y + Math.random() * CH, vx: (Math.random() - 0.5) * 260, vy: (Math.random() - 0.8) * 260, life: 0.7, color });
+    }
+    const float = (text, x, y, color) => fx.push({ kind: "txt", text, x, y, vy: -36, life: 1, color });
+    function lose(msg) {
+      lives--; shake = 9; banner = { text: msg, life: 1.8 };
+      beep(170, 0.35, "sawtooth", 0.05, 70);
+      if (lives <= 0) over();
+    }
+    function over() {
+      st = "over"; endAt = performance.now(); c.style.touchAction = "";
+      if (score > best) { best = score; newBest = true; store.set("rp-slop-best", String(best)); showBest(); }
+    }
+    function start() { reset(); st = "playing"; c.style.touchAction = "none"; beep(520, 0.08, "triangle", 0.03, 880); }
+    function tap(px, py) {
       c.focus({ preventScroll: true });
-      if (st === "over") { if (performance.now() - endAt < 450) return; reset(); st = "playing"; }
-      else if (st === "ready") { reset(); st = "playing"; }
-      else if (st === "paused") st = "playing";
-      c.style.touchAction = "none";
-      plane.vy = -330; beep(560, 0.06, "triangle", 0.035, 760);
-    }
-    function crash(label) {
-      c.style.touchAction = ""; st = "over"; endAt = performance.now(); lostTo = label; shake = 10;
-      for (let i = 0; i < 18; i++) fx.push({ x: plane.x, y: plane.y, vx: (Math.random() - 0.5) * 320, vy: (Math.random() - 0.7) * 320, life: 0.9, kind: "bit" });
-      beep(150, 0.45, "sawtooth", 0.06, 50);
-      if (score > best) { best = score; newBest = true; store.set("rp-pilot-best", String(best)); showBest(); }
+      if (st === "ready" || (st === "over" && performance.now() - endAt > 500)) return start();
+      if (st === "paused") { st = "playing"; c.style.touchAction = "none"; return; }
+      if (st !== "playing") return;
+      let i = -1;
+      for (let j = cards.length - 1; j >= 0; j--) { const k = cards[j]; if (px >= k.x - 6 && px <= k.x + k.w + 6 && py >= k.y - 6 && py <= k.y + CH + 6) { i = j; break; } }
+      if (i < 0) return;
+      const k = cards.splice(i, 1)[0];
+      if (!k.good) { score++; shred(k, ACC); float("DELETED", k.x + k.w / 2, k.y + 8, ACC); beep(900, 0.08, "square", 0.025, 1400); }
+      else { shred(k, GREEN); lose(t("game.oops")); }
     }
     function update(dt) {
-      for (const p of fx) { p.life -= dt; p.x += (p.vx || 0) * dt; p.y += (p.vy || 0) * dt; if (p.kind === "bit") p.vy += 600 * dt; }
+      for (const p of fx) { p.life -= dt; p.x += (p.vx || 0) * dt; p.y += (p.vy || 0) * dt; if (p.kind === "bit") p.vy += 520 * dt; }
       fx = fx.filter((p) => p.life > 0);
       if (banner) { banner.life -= dt; if (banner.life <= 0) banner = null; }
       shake = Math.max(0, shake - dt * 30);
       if (st !== "playing") return;
-      const v = speed();
-      dist += v * dt;
-      plane.vy = Math.min(520, plane.vy + 1150 * dt); plane.y += plane.vy * dt;
-      trail.push([plane.x, plane.y]); if (trail.length > 26) trail.shift();
-      trail.forEach((p) => { p[0] -= v * dt; });
-      if (dist >= nextWall) { spawn(); nextWall += SPACING; }
-      walls.forEach((w) => { w.x -= v * dt; });
-      coins.forEach((k) => { k.x -= v * dt; });
-      walls = walls.filter((w) => w.x > -WW - 10); coins = coins.filter((k) => k.x > -20 && !k.taken);
-      if (plane.y < R) { plane.y = R; plane.vy = 0; }
-      if (plane.y > FLOOR - R) return crash(t("game.floor"));
-      for (const w of walls) {
-        if (plane.x + R > w.x && plane.x - R < w.x + WW && (plane.y - R < w.top || plane.y + R > w.top + w.g)) return crash(w.label);
-        if (!w.scored && w.x + WW < plane.x - R) {
-          w.scored = true; passed++; score += 25000;
-          if (passed % 4 === 0) { const r = t("game.route"); city++; banner = { text: r[city % r.length], life: 1.8 }; [660, 880, 1320].forEach((f, i) => setTimeout(() => beep(f, 0.12, "triangle", 0.04), i * 90)); }
-        }
-      }
-      for (const k of coins) {
-        if (!k.taken && Math.hypot(k.x - plane.x, k.y - plane.y) < R + 11) {
-          k.taken = true; score += 10000; beep(990, 0.09, "square", 0.025, 1480);
-          fx.push({ x: k.x, y: k.y, life: 0.5, kind: "ring" }, { x: k.x, y: k.y - 14, vy: -40, life: 0.8, kind: "txt" });
-        }
+      elapsed += dt; spawnIn -= dt;
+      if (spawnIn <= 0) { spawn(); spawnIn = every(); }
+      for (const k of cards) k.y += k.vy * dt;
+      for (let j = cards.length - 1; j >= 0 && st === "playing"; j--) {
+        const k = cards[j];
+        if (k.y + CH < LINE) continue;
+        cards.splice(j, 1);
+        if (k.good) { pipe += 10000; float("+US$10K", k.x + k.w / 2, LINE - 8, GREEN); beep(660, 0.1, "triangle", 0.03, 990); }
+        else lose(t("game.posted").replace("{n}", String(120 + Math.floor(Math.random() * 880))));
       }
     }
-    const INK = "#0F0F0D", PAPER = "#F1EFE8", ACC = "#FF4F1F";
     function draw(now) {
       const { w, h } = fitCanvas(c);
-      const k = h / H; W = w / k;
-      const big = Math.min(46, W / 8), huge = Math.min(64, W / 5.5);
-      ctx.setTransform(k, 0, 0, k, 0, 0);
+      const s = h / H; W = w / s;
+      ctx.setTransform(s, 0, 0, s, 0, 0);
       ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
       ctx.save();
       if (shake) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-      // grid
-      ctx.lineWidth = 1 / k * 1.2; ctx.strokeStyle = "rgba(15,15,13,.07)";
-      const off = (dist * 0.5) % 40;
-      ctx.beginPath();
-      for (let x = -off; x < W; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, FLOOR); }
-      for (let y = 20; y < FLOOR; y += 40) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+      // feed grid drifting down
+      ctx.strokeStyle = "rgba(15,15,13,.07)"; ctx.lineWidth = 1; ctx.beginPath();
+      const off = (elapsed * 18) % 40;
+      for (let x = 0; x < W; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, LINE); }
+      for (let y = off - 40; y < LINE; y += 40) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
       ctx.stroke();
-      // far ridge (wireframe)
-      ctx.strokeStyle = "rgba(15,15,13,.22)"; ctx.lineWidth = 1;
-      for (let layer = 0; layer < 2; layer++) {
-        const par = layer ? 0.35 : 0.18, base = FLOOR - (layer ? 30 : 70), amp = layer ? 34 : 52;
-        ctx.beginPath();
-        for (let x = 0; x <= W; x += 8) { const u = (x + dist * par) / 90; const y = base - amp * (0.5 + 0.5 * Math.sin(u) * Math.cos(u * 0.37 + layer)); x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-        ctx.stroke();
-      }
-      // floor
-      ctx.strokeStyle = INK; ctx.beginPath(); ctx.moveTo(0, FLOOR); ctx.lineTo(W, FLOOR); ctx.stroke();
-      ctx.beginPath();
-      for (let x = -(dist % 24); x < W; x += 24) { ctx.moveTo(x, FLOOR); ctx.lineTo(x - 10, H); }
-      ctx.strokeStyle = "rgba(15,15,13,.35)"; ctx.stroke();
-      // walls
-      ctx.font = `500 10px "JetBrains Mono", monospace`;
-      for (const wl of walls) {
-        const segs = [[0, wl.top], [wl.top + wl.g, FLOOR]];
-        for (const [y0, y1] of segs) {
-          if (y1 - y0 < 1) continue;
-          ctx.fillStyle = PAPER; ctx.fillRect(wl.x, y0, WW, y1 - y0);
-          ctx.save(); ctx.beginPath(); ctx.rect(wl.x, y0, WW, y1 - y0); ctx.clip();
-          ctx.strokeStyle = "rgba(15,15,13,.28)"; ctx.beginPath();
-          for (let d = -y1; d < WW + (y1 - y0); d += 9) { ctx.moveTo(wl.x + d, y0); ctx.lineTo(wl.x + d + (y1 - y0), y1); }
-          ctx.stroke(); ctx.restore();
-          ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.strokeRect(wl.x + 0.5, y0, WW - 1, y1 - y0); ctx.lineWidth = 1;
-        }
-        // cap lines at the gap
-        ctx.fillStyle = INK; ctx.fillRect(wl.x - 4, wl.top - 6, WW + 8, 6); ctx.fillRect(wl.x - 4, wl.top + wl.g, WW + 8, 6);
-        // label on the taller piece
-        const upper = wl.top > FLOOR - wl.top - wl.g;
-        ctx.save();
-        ctx.translate(wl.x + WW / 2 + 4, upper ? wl.top - 14 : wl.top + wl.g + 14);
-        ctx.rotate(-Math.PI / 2); ctx.textAlign = upper ? "left" : "right";
-        const tw = ctx.measureText(wl.label).width;
-        ctx.fillStyle = PAPER; ctx.fillRect(upper ? -3 : -tw - 3, -11, tw + 6, 15);
-        ctx.fillStyle = INK; ctx.fillText(wl.label, 0, 0);
-        ctx.restore();
-      }
-      // coins
-      const tt = now / 1000;
-      for (const kc of coins) {
-        const y = kc.y + Math.sin(tt * 4 + kc.x * 0.05) * 3;
-        ctx.strokeStyle = ACC; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(kc.x, y, 10, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.ellipse(kc.x, y, 4 + 3 * Math.abs(Math.sin(tt * 3)), 10, 0, 0, Math.PI * 2); ctx.lineWidth = 1; ctx.stroke();
-        ctx.fillStyle = ACC; ctx.font = `600 10px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.fillText("$", kc.x, y + 3.5); ctx.textAlign = "left";
-      }
-      // trail
-      if (trail.length > 1) {
-        ctx.strokeStyle = "rgba(255,79,31,.55)"; ctx.setLineDash([3, 5]); ctx.lineWidth = 1.5;
-        ctx.beginPath(); trail.forEach(([x, y], i) => (i ? ctx.lineTo(x - 12, y) : ctx.moveTo(x - 12, y))); ctx.stroke(); ctx.setLineDash([]);
-      }
-      // plane
-      if (!(st === "over" && performance.now() - endAt > 120)) {
-        const yy = st === "ready" ? plane.y + Math.sin(tt * 2.4) * 8 : plane.y;
-        const ang = st === "ready" ? Math.sin(tt * 2.4) * 0.12 : clamp(plane.vy / 700, -0.5, 0.9);
-        ctx.save(); ctx.translate(plane.x, yy); ctx.rotate(ang);
-        ctx.lineJoin = "round"; ctx.lineWidth = 1.6; ctx.strokeStyle = INK;
-        ctx.fillStyle = ACC; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-14, -11); ctx.lineTo(-7, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = PAPER; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-7, 0); ctx.lineTo(-13, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-2, 4); ctx.stroke();
-        ctx.restore();
+      // publish line
+      ctx.strokeStyle = ACC; ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, LINE); ctx.lineTo(W, LINE); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(255,79,31,.08)"; ctx.fillRect(0, LINE, W, H - LINE);
+      ctx.fillStyle = ACC; ctx.font = `500 10px "JetBrains Mono", monospace`; ctx.textAlign = "right";
+      ctx.fillText(`${t("game.publish")} ▸`, W - 12, LINE + 22); ctx.textAlign = "left";
+      // cards
+      for (const k of cards) {
+        ctx.fillStyle = "#fff"; ctx.fillRect(k.x, k.y, k.w, CH);
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.strokeRect(k.x + 0.5, k.y + 0.5, k.w - 1, CH - 1);
+        ctx.fillStyle = INK; ctx.font = cardFont(k.fs); ctx.fillText(k.text, k.x + 14, k.y + CH / 2 + k.fs * 0.36);
       }
       // effects
       for (const p of fx) {
-        if (p.kind === "bit") { ctx.strokeStyle = p.life > 0.45 ? ACC : INK; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - (p.vx || 0) * 0.03, p.y - (p.vy || 0) * 0.03); ctx.stroke(); }
-        if (p.kind === "ring") { ctx.strokeStyle = `rgba(255,79,31,${p.life * 2})`; ctx.beginPath(); ctx.arc(p.x, p.y, 10 + (0.5 - p.life) * 60, 0, Math.PI * 2); ctx.stroke(); }
-        if (p.kind === "txt") { ctx.fillStyle = `rgba(15,15,13,${p.life})`; ctx.font = `600 11px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.fillText("+US$10K", p.x, p.y); ctx.textAlign = "left"; }
+        if (p.kind === "bit") { ctx.strokeStyle = p.color; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03); ctx.stroke(); }
+        else { ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color; ctx.font = `600 11px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.fillText(p.text, p.x, p.y); ctx.textAlign = "left"; ctx.globalAlpha = 1; }
       }
       ctx.restore();
       // HUD
-      ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillStyle = INK;
-      ctx.fillText(t("game.pipe"), 16, 24);
-      ctx.font = `400 26px "Instrument Serif", Georgia, serif`; ctx.fillText(money(score), 16, 52);
+      ctx.fillStyle = "rgba(241,239,232,.9)"; ctx.fillRect(0, 0, W, 62);
+      ctx.fillStyle = INK; ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillText(t("game.score"), 16, 22);
+      ctx.font = `400 28px "Instrument Serif", Georgia, serif`; ctx.fillText(String(score), 16, 50);
       ctx.textAlign = "right"; ctx.font = `500 11px "JetBrains Mono", monospace`;
-      const route = t("game.route");
-      ctx.fillText(`${t("game.best")} ${money(Math.max(best, score))}`, W - 16, 24);
-      ctx.fillStyle = "rgba(15,15,13,.6)"; ctx.fillText(`→ ${route[(city + 1) % route.length].toUpperCase()}`, W - 16, 42);
+      ctx.fillText(`${t("game.best")} ${Math.max(best, score)}`, W - 16, 22);
+      ctx.fillStyle = GREEN; ctx.fillText(`PIPELINE US$${fmtNum(pipe / 1000)}K`, W - 16, 40);
       ctx.textAlign = "left";
-      // city banner
+      for (let i = 0; i < 3; i++) {
+        const x = W - 16 - (3 - i) * 16, y = 48;
+        ctx.strokeStyle = ACC; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, 10, 10);
+        if (i < lives) { ctx.fillStyle = ACC; ctx.fillRect(x + 2.5, y + 2.5, 5, 5); }
+      }
+      // banner
       if (banner && st === "playing") {
-        const a = Math.min(1, banner.life * 2);
-        ctx.fillStyle = `rgba(15,15,13,${a})`; ctx.textAlign = "center";
-        ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillText(t("game.landed").toUpperCase(), W / 2, 92);
-        ctx.font = `italic 400 ${Math.min(40, W / 9)}px "Instrument Serif", Georgia, serif`; ctx.fillText(banner.text, W / 2, 130);
-        ctx.textAlign = "left";
+        ctx.globalAlpha = Math.min(1, banner.life * 2); ctx.fillStyle = INK; ctx.textAlign = "center";
+        ctx.font = `italic 400 ${Math.min(30, W / 13)}px "Instrument Serif", Georgia, serif`; ctx.fillText(banner.text, W / 2, H / 2);
+        ctx.textAlign = "left"; ctx.globalAlpha = 1;
       }
       // overlays
       if (st !== "playing") {
-        ctx.fillStyle = "rgba(241,239,232,.82)"; ctx.fillRect(0, 0, W, H);
+        const big = Math.min(44, W / 9);
+        ctx.fillStyle = "rgba(241,239,232,.88)"; ctx.fillRect(0, 0, W, H);
         ctx.textAlign = "center"; ctx.fillStyle = INK;
-        if (st === "ready") {
-          ctx.font = `400 ${big}px "Instrument Serif", Georgia, serif`; ctx.fillText(t("game.start"), W / 2, H / 2 - 4);
-          ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillStyle = ACC; ctx.fillText(t("game.keys"), W / 2, H / 2 + 26);
-        } else if (st === "paused") {
-          ctx.font = `400 ${big}px "Instrument Serif", Georgia, serif`; ctx.fillText(t("game.paused"), W / 2, H / 2 - 4);
-          ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillStyle = ACC; ctx.fillText(t("game.resume").toUpperCase(), W / 2, H / 2 + 26);
+        if (st === "ready" || st === "paused") {
+          ctx.font = `400 ${big}px "Instrument Serif", Georgia, serif`; ctx.fillText(t(st === "ready" ? "game.start" : "game.paused"), W / 2, H / 2 - 6);
+          ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillStyle = ACC; ctx.fillText(st === "ready" ? t("game.keys") : t("game.resume").toUpperCase(), W / 2, H / 2 + 24);
         } else {
-          ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillText(`${t("game.lost").toUpperCase()} ${lostTo}`, W / 2, H / 2 - 62);
-          ctx.font = `400 ${huge}px "Instrument Serif", Georgia, serif`; ctx.fillText(money(score), W / 2, H / 2 + 4);
-          ctx.font = `500 11px "JetBrains Mono", monospace`;
-          if (newBest) { ctx.fillStyle = ACC; ctx.fillText(`★ ${t("game.record").toUpperCase()}`, W / 2, H / 2 + 32); ctx.fillStyle = INK; }
-          ctx.fillText(t("game.retry").toUpperCase(), W / 2, H / 2 + 58);
+          ctx.font = `italic 400 ${Math.min(34, W / 11)}px "Instrument Serif", Georgia, serif`; ctx.fillText(t("game.over"), W / 2, H / 2 - 56);
+          ctx.font = `400 ${Math.min(72, W / 5)}px "Instrument Serif", Georgia, serif`; ctx.fillText(String(score), W / 2, H / 2 + 14);
+          ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillText(t("game.deleted").toUpperCase(), W / 2, H / 2 + 36);
+          if (newBest) { ctx.fillStyle = ACC; ctx.fillText(`★ ${t("game.record").toUpperCase()}`, W / 2, H / 2 + 58); ctx.fillStyle = INK; }
+          ctx.fillText(t("game.retry").toUpperCase(), W / 2, H / 2 + 82);
         }
         ctx.textAlign = "left";
       }
@@ -793,18 +737,20 @@
       requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
-    c.addEventListener("leave", () => { if (st === "playing") { st = "paused"; c.style.touchAction = ""; } });
-    addEventListener("blur", () => { if (st === "playing") st = "paused"; });
-    c.addEventListener("pointerdown", (e) => { if (e.button > 0) return; e.preventDefault(); flap(); });
-    $("#gameStart").addEventListener("click", () => { goTo($("#play")); flap(); });
-    // keys: only while the game has focus or a flight is under way; stops the page from scrolling
-    document.addEventListener("keydown", (e) => {
-      if (!$("#term").hidden || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (!(e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W" || (e.key === "Enter" && document.activeElement === c))) return;
-      if (!(document.activeElement === c || (st === "playing" && isVis()))) return;
+    const pause = () => { if (st === "playing") { st = "paused"; c.style.touchAction = ""; } };
+    c.addEventListener("leave", pause);
+    addEventListener("blur", pause);
+    c.addEventListener("pointerdown", (e) => {
+      if (e.button > 0) return; e.preventDefault();
+      const r = c.getBoundingClientRect();
+      tap((e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height));
+    });
+    $("#gameStart").addEventListener("click", () => { goTo($("#play")); c.focus({ preventScroll: true }); if (st !== "playing") start(); });
+    c.addEventListener("keydown", (e) => {
+      if (e.key !== " " && e.key !== "Enter") return;
       e.preventDefault(); e.stopPropagation();
-      if (!e.repeat) flap();
-    }, true);
+      if (st === "paused") { st = "playing"; c.style.touchAction = "none"; } else if (st !== "playing" && (st === "ready" || performance.now() - endAt > 500)) start();
+    });
   })();
 
   /* ---------------- terminal ---------------- */
