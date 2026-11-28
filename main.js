@@ -548,7 +548,7 @@
       [nx[1], 2], ["\n\n", 0], [pickOne(S.close.slice(0, 3)), 1], ["\n", 0], [S.close[3], 1]];
   }
   (() => {
-    const out = $("#slopOut"), gen = $("#slopGen"), hl = $("#slopHl");
+    const out = $("#slopOut"), box = $("#slopBox"), gen = $("#slopGen"), hl = $("#slopHl");
     const sDash = $("#sDash"), sNx = $("#sNx"), sEmo = $("#sEmo"), sBar = $("#sBar"), sPct = $("#sPct");
     const emoRe = /\p{Extended_Pictographic}/gu;
     const esc = (v) => v.replace(/[<>&]/g, (m) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m]));
@@ -562,6 +562,7 @@
         html += kind ? `<mark>${esc(piece)}</mark>` : esc(piece);
       }
       out.innerHTML = html + (shown < total ? '<i class="caret"></i>' : "");
+      box.classList.toggle("done", shown >= total && total > 0);
       out.scrollTop = out.scrollHeight;
       const dash = (txt.match(/—/g) || []).length, emo = (txt.match(emoRe) || []).length;
       sDash.textContent = dash; sNx.textContent = nx; sEmo.textContent = emo;

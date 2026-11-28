@@ -175,16 +175,16 @@
     <div class="grid-lines" aria-hidden="true"></div>
     <div class="col col--text">
       <p class="num">03</p>
-      <h2 data-i18n="slop.h2">It's not the AI. It's who's typing.<sup>*</sup> <span class="muted">Same tools, very different pipeline.</span></h2>
+      <h2 data-i18n="slop.h2">Same AI tools. <span class="muted">Very different results.</span></h2>
       <p class="lede" data-i18n="slop.lede">Everyone has ChatGPT now. Most people use it to mass-produce LinkedIn posts and cold emails that all sound the same. Press the button and watch how it's done.</p>
-      <p class="small" data-i18n="slop.small">*Yes, that “it's not X, it's Y” was on purpose. We're counting them too.</p>
     </div>
     <div class="slop__wins">
       <div class="win win--slop" data-win style="--wx:0px;--wy:0px">
         <div class="win__bar" data-drag><i></i><i></i><i></i><span>slop-o-matic 3000 · prompt &amp; pray</span><em data-i18n="drag">drag me</em></div>
         <div class="win__body slopgen">
+          <p class="slopgen__warn" data-i18n="slop.warn">⚠ Example of AI slop. Don't try this at home (or at work).</p>
           <p class="slopgen__prompt" data-i18n="slop.prompt">&gt; write a viral linkedin post about b2b sales. sound smart. add emojis. make it long.</p>
-          <div class="slopgen__out" id="slopOut" aria-live="off"></div>
+          <div class="slopgen__box" id="slopBox"><div class="slopgen__out" id="slopOut" aria-live="off"></div><span class="slopgen__stamp" data-i18n="slop.stamp" aria-hidden="true">GARBAGE</span></div>
           <dl class="slopgen__stats">
             <div><dt data-i18n="slop.s1">em dashes</dt><dd id="sDash">0</dd></div>
             <div><dt data-i18n="slop.s2">“not X, it's Y”</dt><dd id="sNx">0</dd></div>
