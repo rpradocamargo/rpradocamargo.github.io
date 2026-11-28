@@ -69,9 +69,16 @@
   };
   onLang.push(renderTimeline);
 
-  /* ---------------- horizontal scroll engine ---------------- */
+  /* ---------------- scroll engine ----------------
+     Horizontal mode (desktop, tablets in landscape): the wheel moves #track sideways.
+     Vertical mode (phones, small or short screens): plain page scroll. Same query as the CSS. */
+  const VQ = matchMedia("(max-width: 900px), (max-height: 620px)");
+  let V = VQ.matches;
+  const panels = $$(".panel");
+  const pos = () => (V ? window.scrollY : track.scrollLeft);
+  const maxPos = () => (V ? document.documentElement.scrollHeight - innerHeight : track.scrollWidth - track.clientWidth);
+  const panelPos = (p) => (V ? p.getBoundingClientRect().top + window.scrollY : p.offsetLeft);
   let target = 0, cur = 0, raf = 0, animating = false;
-  const maxX = () => track.scrollWidth - track.clientWidth;
   function step() {
     cur += (target - cur) * (reduce ? 1 : 0.11);
     if (Math.abs(target - cur) < 0.4) cur = target;
@@ -80,11 +87,14 @@
     else { raf = 0; animating = false; }
   }
   function go(x) {
-    target = clamp(x, 0, maxX());
+    if (V) { window.scrollTo({ top: clamp(x, 0, maxPos()), behavior: reduce ? "auto" : "smooth" }); return; }
+    target = clamp(x, 0, maxPos());
     if (!animating) cur = track.scrollLeft;
     animating = true;
     if (!raf) raf = requestAnimationFrame(step);
   }
+  const goTo = (el) => go(panelPos(el));
+  function stopGlide() { if (animating) { cancelAnimationFrame(raf); raf = 0; animating = false; } }
   function canScrollY(el, dy) {
     while (el && el !== track) {
       const cs = getComputedStyle(el);
@@ -96,7 +106,7 @@
     return false;
   }
   track.addEventListener("wheel", (e) => {
-    if (e.ctrlKey) return;
+    if (V || e.ctrlKey) return;
     const unit = e.deltaMode === 1 ? 36 : e.deltaMode === 2 ? innerWidth : 1;
     const horiz = Math.abs(e.deltaX) > Math.abs(e.deltaY);
     const d = (horiz ? e.deltaX : e.deltaY) * unit;
@@ -104,17 +114,17 @@
     e.preventDefault();
     go((animating ? target : track.scrollLeft) + d * (horiz ? 1 : 1.15));
   }, { passive: false });
-  track.addEventListener("scroll", () => { if (!animating) { cur = target = track.scrollLeft; } onScroll(); }, { passive: true });
+  track.addEventListener("scroll", () => { if (V) return; if (!animating) { cur = target = track.scrollLeft; } onScroll(); }, { passive: true });
+  addEventListener("scroll", () => { if (V) onScroll(); }, { passive: true });
   // touch / drag interrupts smoothing
-  track.addEventListener("pointerdown", () => { if (animating) { cancelAnimationFrame(raf); raf = 0; animating = false; } }, { passive: true });
+  track.addEventListener("pointerdown", stopGlide, { passive: true });
 
-  const panels = $$(".panel");
-  const panelX = (p) => p.offsetLeft;
   addEventListener("keydown", (e) => {
-    if (!$("#term").hidden) return;
+    if (V || !$("#term").hidden || e.defaultPrevented) return;
     const t = e.target;
-    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
     if (t && t.getAttribute && t.getAttribute("role") === "tab" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
+    if (e.key === " " && t && (t.tagName === "BUTTON" || t.tagName === "A")) return;
     const page = track.clientWidth * 0.85;
     const base = animating ? target : track.scrollLeft;
     let x = null;
@@ -125,7 +135,7 @@
       case "PageUp": x = base - page; break;
       case " ": x = base + (e.shiftKey ? -page : page); break;
       case "Home": x = 0; break;
-      case "End": x = maxX(); break;
+      case "End": x = maxPos(); break;
     }
     if (x !== null) { e.preventDefault(); go(x); }
   });
@@ -136,49 +146,70 @@
     const el = document.getElementById(id);
     if (!el) return;
     e.preventDefault();
-    go(panelX(el));
+    goTo(el);
     history.replaceState(null, "", "#" + id);
     el.setAttribute("tabindex", "-1");
     setTimeout(() => el.focus({ preventScroll: true }), reduce ? 0 : 700);
   }));
-  // skip link
-  $(".skip").addEventListener("click", (e) => { e.preventDefault(); go(panelX($("#contact"))); });
-  // keep focused elements in view (keyboard Tab)
+  $(".skip").addEventListener("click", (e) => { e.preventDefault(); goTo($("#contact")); });
+  // keep keyboard-focused elements in view (horizontal mode)
   track.addEventListener("focusin", (e) => {
-    const p = e.target.closest(".panel");
-    if (!p) return;
+    if (V || !e.target.closest(".panel")) return;
     const r = e.target.getBoundingClientRect();
-    if (r.left < 0 || r.right > innerWidth) { track.scrollLeft = track.scrollLeft + r.left - innerWidth * 0.2; cur = target = track.scrollLeft; }
+    if (r.left < 0 || r.right > innerWidth) { stopGlide(); track.scrollLeft = track.scrollLeft + r.left - innerWidth * 0.2; cur = target = track.scrollLeft; }
   });
 
   /* ---------------- scroll-driven UI ---------------- */
   const navLinks = $$(".index a");
   const railFill = $("#railFill"), railLabel = $("#railLabel"), railHint = $("#railHint");
-  const depthEls = $$("[data-depth]");
-  let lastLabel = "";
+  const depthEls = $$("[data-depth]"), grids = $$(".grid-lines");
+  const root = document.documentElement;
+  let lastLabel = "", active = panels[0];
   function onScroll() {
-    const x = track.scrollLeft, m = maxX() || 1;
-    railFill.style.width = (x / m * 100).toFixed(2) + "%";
-    const mid = x + innerWidth * 0.4;
-    let active = panels[0];
-    for (const p of panels) if (p.offsetLeft <= mid) active = p;
-    const label = active.dataset.label;
+    const x = pos(), m = maxPos() || 1, f = clamp(x / m, 0, 1);
+    railFill.style.width = (f * 100).toFixed(2) + "%";
+    root.style.setProperty("--prog", f.toFixed(4));
+    const view = V ? innerHeight : innerWidth;
+    const mid = x + view * (V ? 0.35 : 0.4);
+    active = panels[0];
+    for (const p of panels) if (panelPos(p) <= mid) active = p;
+    const label = active.dataset.label + (x >= m - 4 ? "|end" : "");
     if (label !== lastLabel) {
       lastLabel = label;
-      railLabel.textContent = label;
+      railLabel.textContent = active.dataset.label;
       navLinks.forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + active.id ? "true" : "false"));
       railHint.innerHTML = x >= m - 4 ? t("rail.end") : coarse ? t("rail.swipe") : t("rail.scroll");
     }
-    if (!reduce) for (const el of depthEls) {
+    if (reduce) return;
+    for (const el of depthEls) {
       const p = el.closest(".panel");
-      const off = (p.offsetLeft - x);
-      el.style.translate = (off * parseFloat(el.dataset.depth)).toFixed(1) + "px 0";
+      const d = parseFloat(el.dataset.depth);
+      el.style.translate = V ? `0 ${(p.getBoundingClientRect().top * d * -1.2).toFixed(1)}px` : `${((p.offsetLeft - x) * d).toFixed(1)}px 0`;
+    }
+    if (V) for (const g of grids) {
+      const top = g.parentElement.getBoundingClientRect().top;
+      if (top < innerHeight && top > -g.parentElement.offsetHeight) g.style.backgroundPosition = `-1px ${(-top * 0.25).toFixed(1)}px`;
     }
   }
   onLang.push(() => { lastLabel = ""; onScroll(); });
-  addEventListener("resize", () => { cur = target = clamp(track.scrollLeft, 0, maxX()); onScroll(); });
-  if (location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) requestAnimationFrame(() => { track.scrollLeft = cur = target = el.offsetLeft; }); }
-  onScroll();
+  function setMode() {
+    const keep = active;
+    V = VQ.matches;
+    stopGlide();
+    depthEls.forEach((el) => { el.style.translate = ""; });
+    grids.forEach((g) => { g.style.backgroundPosition = ""; });
+    if (V) track.scrollLeft = 0; else window.scrollTo(0, 0);
+    requestAnimationFrame(() => {
+      if (keep && keep !== panels[0]) { if (V) window.scrollTo(0, panelPos(keep)); else track.scrollLeft = cur = target = keep.offsetLeft; }
+      lastLabel = ""; onScroll();
+    });
+  }
+  if (VQ.addEventListener) VQ.addEventListener("change", setMode); else if (VQ.addListener) VQ.addListener(setMode);
+  addEventListener("resize", () => { if (!V) cur = target = clamp(track.scrollLeft, 0, maxPos()); onScroll(); });
+  if (location.hash) {
+    const el = document.getElementById(location.hash.slice(1));
+    if (el && el.classList.contains("panel")) addEventListener("load", () => { if (V) window.scrollTo(0, panelPos(el)); else track.scrollLeft = cur = target = el.offsetLeft; onScroll(); });
+  }
 
   /* ---------------- clock ---------------- */
   const clock = $("#clock");
@@ -193,7 +224,7 @@
       cross.classList.add("on");
       cross.style.setProperty("--cx", e.clientX + "px");
       cross.style.setProperty("--cy", e.clientY + "px");
-      read.textContent = `x ${String(Math.round(track.scrollLeft + e.clientX)).padStart(5, "0")}  y ${String(e.clientY).padStart(4, "0")}`;
+      read.textContent = `x ${String(Math.round((V ? 0 : track.scrollLeft) + e.clientX)).padStart(5, "0")}  y ${String(Math.round((V ? window.scrollY : 0) + e.clientY)).padStart(5, "0")}`;
     }, { passive: true });
     document.documentElement.addEventListener("pointerleave", () => cross.classList.remove("on"));
   }
@@ -507,6 +538,50 @@
     requestAnimationFrame(scope);
   })();
 
+  /* ---------------- AI slop generator ---------------- */
+  // A post is a list of [text, kind] parts. kind: 0 plain, 1 slop, 2 "it's not X, it's Y".
+  const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+  function slopParts() {
+    const S = t("slop");
+    const nx = S.nx.slice().sort(() => Math.random() - 0.5);
+    return [[pickOne(S.open), 1], ["\n\n", 0], [nx[0], 2], ["\n\n", 0], [pickOne(S.buzz), 1], ["\n\n", 0], [pickOne(S.list), 0], ["\n\n", 0],
+      [nx[1], 2], ["\n\n", 0], [pickOne(S.close.slice(0, 3)), 1], ["\n", 0], [S.close[3], 1]];
+  }
+  (() => {
+    const out = $("#slopOut"), gen = $("#slopGen"), hl = $("#slopHl");
+    const sDash = $("#sDash"), sNx = $("#sNx"), sEmo = $("#sEmo"), sBar = $("#sBar"), sPct = $("#sPct");
+    const emoRe = /\p{Extended_Pictographic}/gu;
+    const esc = (v) => v.replace(/[<>&]/g, (m) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m]));
+    let parts = [], shown = 0, total = 0, timer = 0, made = false;
+    function render() {
+      let left = shown, html = "", txt = "", nx = 0;
+      for (const [chars, kind] of parts) {
+        if (left <= 0) break;
+        const piece = chars.slice(0, left).join(""); left -= chars.length;
+        txt += piece; if (kind === 2) nx++;
+        html += kind ? `<mark>${esc(piece)}</mark>` : esc(piece);
+      }
+      out.innerHTML = html + (shown < total ? '<i class="caret"></i>' : "");
+      out.scrollTop = out.scrollHeight;
+      const dash = (txt.match(/—/g) || []).length, emo = (txt.match(emoRe) || []).length;
+      sDash.textContent = dash; sNx.textContent = nx; sEmo.textContent = emo;
+      const pct = Math.min(99, Math.round((shown / (total || 1)) * (40 + dash * 6 + emo * 3 + nx * 8)));
+      sBar.style.width = pct + "%"; sPct.textContent = pct + "%";
+    }
+    function generate(instant) {
+      clearInterval(timer); made = true;
+      parts = slopParts().map(([txt, kind]) => [Array.from(txt), kind]);
+      total = parts.reduce((n, p) => n + p[0].length, 0); shown = instant || reduce ? total : 0;
+      render();
+      if (shown < total) timer = setInterval(() => { shown = Math.min(total, shown + 3); render(); if (shown >= total) clearInterval(timer); }, 18);
+    }
+    gen.addEventListener("click", () => generate(false));
+    hl.addEventListener("click", () => { const on = out.classList.toggle("hl"); hl.setAttribute("aria-pressed", on ? "true" : "false"); });
+    const sec = $("#slop"); io.observe(sec);
+    sec.addEventListener("enter", () => { if (!made) generate(false); });
+    onLang.push(() => { if (made) generate(true); });
+  })();
+
   /* ---------------- game: Pipeline Pilot ---------------- */
   (() => {
     const c = $("#game"), ctx = c.getContext("2d"), isVis = watch(c), bestEl = $("#gameBest");
@@ -548,10 +623,11 @@
       if (st === "over") { if (performance.now() - endAt < 450) return; reset(); st = "playing"; }
       else if (st === "ready") { reset(); st = "playing"; }
       else if (st === "paused") st = "playing";
+      c.style.touchAction = "none";
       plane.vy = -330; beep(560, 0.06, "triangle", 0.035, 760);
     }
     function crash(label) {
-      st = "over"; endAt = performance.now(); lostTo = label; shake = 10;
+      c.style.touchAction = ""; st = "over"; endAt = performance.now(); lostTo = label; shake = 10;
       for (let i = 0; i < 18; i++) fx.push({ x: plane.x, y: plane.y, vx: (Math.random() - 0.5) * 320, vy: (Math.random() - 0.7) * 320, life: 0.9, kind: "bit" });
       beep(150, 0.45, "sawtooth", 0.06, 50);
       if (score > best) { best = score; newBest = true; store.set("rp-pilot-best", String(best)); showBest(); }
@@ -716,10 +792,10 @@
       requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
-    c.addEventListener("leave", () => { if (st === "playing") st = "paused"; });
+    c.addEventListener("leave", () => { if (st === "playing") { st = "paused"; c.style.touchAction = ""; } });
     addEventListener("blur", () => { if (st === "playing") st = "paused"; });
     c.addEventListener("pointerdown", (e) => { if (e.button > 0) return; e.preventDefault(); flap(); });
-    $("#gameStart").addEventListener("click", () => { go($("#play").offsetLeft); flap(); });
+    $("#gameStart").addEventListener("click", () => { goTo($("#play")); flap(); });
     // keys: only while the game has focus or a flight is under way; stops the page from scrolling
     document.addEventListener("keydown", (e) => {
       if (!$("#term").hidden || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -735,7 +811,7 @@
     const term = $("#term"), out = $("#termOut"), form = $("#termForm"), input = $("#termInput"), opener = $("#termOpen");
     let lastFocus = null; const hist = []; let hi = 0;
     const print = (s, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; d.innerHTML = s; out.appendChild(d); out.scrollTop = out.scrollHeight; };
-    const sections = { hello: "hello", now: "now", agent: "agent", records: "records", path: "path", brands: "brands", method: "method", metrix: "metrix", offline: "offline", music: "offline", play: "play", game: "play", contact: "contact" };
+    const sections = { hello: "hello", now: "now", agent: "agent", slop: "slop", ai: "slop", records: "records", path: "path", brands: "brands", method: "method", metrix: "metrix", offline: "offline", music: "offline", play: "play", game: "play", contact: "contact" };
     const esc = (v) => v.replace(/[<>&]/g, (m) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m]));
     const cmds = {
       help: () => print(t("term.helpHead") + "\n" + t("term.help").map(([c, d]) => `  <span class="c">${esc(c.padEnd(17))}</span>${d}`).join("\n")),
@@ -750,11 +826,12 @@ whatsapp  <a href="https://wa.me/5511954044446" target="_blank" rel="noopener">w
       clear: () => { out.innerHTML = ""; },
       exit: () => close(),
       hire: () => print(t("term.hire")),
-      sudo: (a) => { if (/hire/.test(a)) { print(t("term.sudoOk"), "g"); setTimeout(() => { close(); go($("#contact").offsetLeft); }, 600); } else print(t("term.sudoNo"), "d"); },
-      ls: () => print("now/  agent/  records/  path/  brands/  method/  metrix/  offline/  play/  contact/"),
-      goto: (a) => { const id = sections[(a || "").trim().toLowerCase()]; if (!id) return print(t("term.unknown"), "d"); close(); go($("#" + id).offsetLeft); },
+      sudo: (a) => { if (/hire/.test(a)) { print(t("term.sudoOk"), "g"); setTimeout(() => { close(); goTo($("#contact")); }, 600); } else print(t("term.sudoNo"), "d"); },
+      ls: () => print("now/  agent/  slop/  records/  path/  brands/  method/  metrix/  offline/  play/  contact/"),
+      goto: (a) => { const id = sections[(a || "").trim().toLowerCase()]; if (!id) return print(t("term.unknown"), "d"); close(); goTo($("#" + id)); },
+      slop: () => print(esc(slopParts().map((p) => p[0]).join("")), "d"),
       lang: (a) => { const l = (a || "").trim().toLowerCase().slice(0, 2); if (!LANGS.includes(l)) return print(t("term.langBad"), "d"); applyLang(l, true); print(t("term.lang"), "g"); },
-      game: () => { print(t("term.game"), "g"); setTimeout(() => { close(); go($("#play").offsetLeft); setTimeout(() => $("#game").focus({ preventScroll: true }), reduce ? 0 : 700); }, 300); },
+      game: () => { print(t("term.game"), "g"); setTimeout(() => { close(); goTo($("#play")); setTimeout(() => $("#game").focus({ preventScroll: true }), reduce ? 0 : 700); }, 300); },
     };
     cmds.cd = cmds.goto; cmds.cv = cmds.records; cmds.music = cmds.play;
     function open() {
@@ -781,7 +858,7 @@ whatsapp  <a href="https://wa.me/5511954044446" target="_blank" rel="noopener">w
       const v = input.value.trim(); input.value = ""; if (!v) return;
       hist.push(v); hi = hist.length;
       print(`<span class="c">$</span> ${esc(v)}`);
-      const [c0, ...rest] = v.split(/\s+/); const fn = Object.hasOwn(cmds, c0.toLowerCase()) ? cmds[c0.toLowerCase()] : null;
+      const [c0, ...rest] = v.split(/\s+/); const fn = Object.prototype.hasOwnProperty.call(cmds, c0.toLowerCase()) ? cmds[c0.toLowerCase()] : null;
       fn ? fn(rest.join(" ")) : print(t("term.notfound").replace("{x}", esc(c0)), "d");
     });
   })();
