@@ -480,8 +480,39 @@
     if (!reduce) { let a = 0; const sec = $("#contact"), isVis = watch(sec); const f = () => { if (isVis()) { a += 0.08; g.setAttribute("transform", `rotate(${a} 300 300)`); } requestAnimationFrame(f); }; requestAnimationFrame(f); }
   })();
 
-  /* ---------------- synth ---------------- */
+  /* ---------------- synth: scales, roots and waveforms ---------------- */
   (() => {
+    const SCALES = {
+      ionian: [0, 2, 4, 5, 7, 9, 11], dorian: [0, 2, 3, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10], lydian: [0, 2, 4, 6, 7, 9, 11],
+      mixolydian: [0, 2, 4, 5, 7, 9, 10], aeolian: [0, 2, 3, 5, 7, 8, 10], locrian: [0, 1, 3, 5, 6, 8, 10],
+      harmonic: [0, 2, 3, 5, 7, 8, 11], melodic: [0, 2, 3, 5, 7, 9, 11], phrygdom: [0, 1, 4, 5, 7, 8, 10], double: [0, 1, 4, 5, 7, 8, 11], hungarian: [0, 2, 3, 6, 7, 8, 11],
+      hirajoshi: [0, 2, 3, 7, 8], insen: [0, 1, 5, 7, 10], iwato: [0, 1, 5, 6, 10], pelog: [0, 1, 3, 7, 8],
+      penta: [0, 2, 4, 7, 9], minpenta: [0, 3, 5, 7, 10], blues: [0, 3, 5, 6, 7, 10], whole: [0, 2, 4, 6, 8, 10],
+    };
+    const NOTES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+    const WAVES = ["warm", "sine", "triangle", "square", "sawtooth"];
+    const pref = (() => { try { return JSON.parse(store.get("rp-synth") || "{}"); } catch { return {}; } })();
+    let scale = SCALES[pref.scale] ? pref.scale : "dorian", root = NOTES[pref.root] ? +pref.root : 0, wave = WAVES.includes(pref.wave) ? pref.wave : "warm";
+    const selScale = $("#sScale"), selRoot = $("#sRoot"), selWave = $("#sWave"), descEl = $("#sDesc"), padsEl = $("#pads");
+    const keys = "asdfghjk";
+    const semi = (i) => { const sc = SCALES[scale]; return root + sc[i % sc.length] + 12 * Math.floor(i / sc.length); };
+    function buildPads() {
+      padsEl.innerHTML = Array.from({ length: 8 }, (_, i) => `<button type="button" data-i="${i}"><kbd>${keys[i].toUpperCase()}</kbd>${NOTES[semi(i) % 12]}</button>`).join("");
+    }
+    function texts() {
+      const S = t("scales"), Y = t("synth");
+      selScale.innerHTML = Object.keys(SCALES).map((k) => `<option value="${k}">${S[k][0]}</option>`).join("");
+      selScale.value = scale;
+      selRoot.innerHTML = NOTES.map((n, i) => `<option value="${i}">${n}</option>`).join(""); selRoot.value = String(root);
+      selWave.innerHTML = WAVES.map((w) => `<option value="${w}">${Y.waves[w]}</option>`).join(""); selWave.value = wave;
+      $("#sScaleL").textContent = Y.scale; $("#sRootL").textContent = Y.root; $("#sWaveL").textContent = Y.wave; $("#scaleRun").textContent = Y.run;
+      descEl.textContent = S[scale][1];
+    }
+    const remember = () => store.set("rp-synth", JSON.stringify({ scale, root, wave }));
+    selScale.addEventListener("change", () => { scale = selScale.value; descEl.textContent = t("scales")[scale][1]; buildPads(); remember(); runScale(); });
+    selRoot.addEventListener("change", () => { root = +selRoot.value; buildPads(); remember(); });
+    selWave.addEventListener("change", () => { wave = selWave.value; remember(); note(0, 0.6); });
+
     let ac = null, an = null, master = null;
     const c = $("#scope"), ctx = c.getContext("2d"), isVis = watch(c);
     function audio() {
@@ -493,29 +524,41 @@
       master.connect(an); master.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(an); an.connect(ac.destination);
       return ac;
     }
-    function note(semi, len = 0.9) {
+    function note(st, len = 0.9) {
       const a = audio(); if (!a) return; if (a.state === "suspended") a.resume();
-      const f = 261.63 * Math.pow(2, semi / 12), t = a.currentTime;
-      const o1 = a.createOscillator(), o2 = a.createOscillator(), g = a.createGain(), lp = a.createBiquadFilter();
-      o1.type = "triangle"; o2.type = "sawtooth"; o1.frequency.value = f; o2.frequency.value = f * 1.004;
-      lp.type = "lowpass"; lp.frequency.setValueAtTime(2400, t); lp.frequency.exponentialRampToValueAtTime(500, t + len);
-      const g2 = a.createGain(); g2.gain.value = 0.25;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-      o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(lp); lp.connect(master);
-      o1.start(t); o2.start(t); o1.stop(t + len + 0.05); o2.stop(t + len + 0.05);
+      const f = 261.63 * Math.pow(2, st / 12), t0 = a.currentTime;
+      const g = a.createGain(), lp = a.createBiquadFilter();
+      lp.type = "lowpass"; lp.frequency.setValueAtTime(wave === "square" || wave === "sawtooth" ? 3200 : 2400, t0); lp.frequency.exponentialRampToValueAtTime(500, t0 + len);
+      const peak = wave === "sine" ? 0.7 : wave === "square" ? 0.28 : 0.5;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      const oscs = [];
+      if (wave === "warm") {
+        const o1 = a.createOscillator(), o2 = a.createOscillator(), g2 = a.createGain();
+        o1.type = "triangle"; o2.type = "sawtooth"; o1.frequency.value = f; o2.frequency.value = f * 1.004; g2.gain.value = 0.25;
+        o1.connect(g); o2.connect(g2); g2.connect(g); oscs.push(o1, o2);
+      } else { const o = a.createOscillator(); o.type = wave; o.frequency.value = f; o.connect(g); oscs.push(o); }
+      g.connect(lp); lp.connect(master);
+      oscs.forEach((o) => { o.start(t0); o.stop(t0 + len + 0.05); });
     }
-    const pads = $$("#pads button");
-    const flash = (b) => { b.classList.add("on"); setTimeout(() => b.classList.remove("on"), 160); };
-    pads.forEach((b) => b.addEventListener("pointerdown", () => { note(+b.dataset.n); flash(b); }));
-    pads.forEach((b) => b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); note(+b.dataset.n); flash(b); } }));
-    const keys = "asdfghjk";
+    const flash = (b) => { if (!b) return; b.classList.add("on"); setTimeout(() => b.classList.remove("on"), 160); };
+    const padAt = (i) => $(`button[data-i="${i}"]`, padsEl);
+    const play = (i, len) => { note(semi(i), len); flash(padAt(i)); };
+    padsEl.addEventListener("pointerdown", (e) => { const b = e.target.closest("[data-i]"); if (b) play(+b.dataset.i); });
+    padsEl.addEventListener("keydown", (e) => { const b = e.target.closest("[data-i]"); if (b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); play(+b.dataset.i); } });
     addEventListener("keydown", (e) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || !$("#term").hidden) return;
-      const t = e.target; if (t && t.tagName === "INPUT") return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !$("#term").hidden) return;
+      const tg = e.target; if (tg && (tg.tagName === "INPUT" || tg.tagName === "SELECT" || tg.tagName === "TEXTAREA")) return;
       const i = keys.indexOf(e.key.toLowerCase()); if (i < 0 || !isVis()) return;
-      note(+pads[i].dataset.n); flash(pads[i]);
+      play(i);
     });
-    $("#chord").addEventListener("click", () => { [0, 4, 7, 11, 14].forEach((n, i) => setTimeout(() => { note(n - 12 + 12, 2.2); flash(pads[Math.min(pads.length - 1, [0, 2, 3, 4, 6][i])]); }, i * 70)); });
+    let runTimer = [];
+    function runScale() {
+      runTimer.forEach(clearTimeout); runTimer = [];
+      const n = SCALES[scale].length, seq = [...Array(n + 1).keys(), ...Array.from({ length: n }, (_, i) => n - 1 - i)];
+      seq.forEach((i, k) => runTimer.push(setTimeout(() => play(i, 0.5), k * 150)));
+    }
+    $("#scaleRun").addEventListener("click", runScale);
+    $("#chord").addEventListener("click", () => { [0, 2, 4, 6].forEach((i, k) => setTimeout(() => play(i, 2.2), k * 70)); });
     function scope(now) {
       if (isVis()) {
         const { w, h } = fitCanvas(c);
@@ -528,14 +571,16 @@
           const buf = new Uint8Array(an.fftSize); an.getByteTimeDomainData(buf);
           for (let i = 0; i < buf.length; i++) { const x = i / buf.length * w, y = h / 2 + (buf[i] - 128) / 128 * h * 0.9; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
         } else {
-          const t = reduce ? 0 : now / 1000;
-          for (let i = 0; i <= 200; i++) { const x = i / 200 * w, y = h / 2 + Math.sin(i / 200 * Math.PI * 6 + t * 2) * h * 0.06; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+          const tt = reduce ? 0 : now / 1000;
+          for (let i = 0; i <= 200; i++) { const x = i / 200 * w, y = h / 2 + Math.sin(i / 200 * Math.PI * 6 + tt * 2) * h * 0.06; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
         }
         ctx.stroke();
       }
       requestAnimationFrame(scope);
     }
     requestAnimationFrame(scope);
+    buildPads();
+    onLang.push(texts);
   })();
 
   /* ---------------- AI slop generator ---------------- */
@@ -627,164 +672,285 @@
   })();
 
   /* ---------------- game: Revenue Engine ----------------
-     An idle go-to-market company. Saved in localStorage, keeps earning while the page is open,
-     and catches up (up to 8 hours) when the visitor comes back. */
+     You start alone. Founder actions cost hours and some cost trust. Hire people and watch them work.
+     Funding brings cash and a quota; hitting or missing it moves morale. Saved in localStorage. */
   (() => {
-    const KEY = "rp-engine-v1";
-    const TAM = [2000, 16000, 128000, 1536000, 50688000];
-    const UNITS = [
-      { id: "sdr", base: 15, show: () => true },
-      { id: "ae", base: 50, show: (s) => s.leadsTotal >= 8 },
-      { id: "mkt", base: 110, show: (s) => s.earned >= 40 },
-      { id: "cs", base: 600, show: (s) => s.cust >= 15 },
-      { id: "partner", base: 900, show: (s) => s.ups.partners },
-      { id: "ai", base: 12000, show: (s) => s.ups.ai },
-    ];
-    const phaseUp = (n) => (s) => { s.phase = n; say("p" + n); };
-    const ready = (n) => (s) => s.phase === n && s.cust >= TAM[n] * 0.4;
-    const UPS = [
-      { id: "icp", cost: 60, show: (s) => s.cust >= 1 },
-      { id: "slop", cost: 40, show: (s) => s.leadsTotal >= 25, buy: (s) => { s.leads += 400; s.leadsTotal += 400; s.trust *= 0.5; say("slop"); } },
-      { id: "unslop", cost: 1500, show: (s) => s.ups.slop, buy: (s) => { s.trust = 1.2; say("unslop"); } },
-      { id: "crm", cost: 250, show: (s) => s.units.ae >= 2 },
-      { id: "partners", cost: 1000, show: (s) => s.cust >= 10 },
-      { id: "jvp", cost: 6000, show: (s) => s.units.partner >= 1 },
-      { id: "latam", cost: 8000, show: ready(0), buy: phaseUp(1) },
-      { id: "enable", cost: 25000, show: (s) => s.units.partner >= 5 },
-      { id: "ai", cost: 30000, show: (s) => s.cust >= 100 },
-      { id: "upsell", cost: 40000, show: (s) => s.units.cs >= 3 },
-      { id: "review", cost: 60000, show: (s) => s.units.partner >= 10 },
-      { id: "whatsapp", cost: 120000, show: (s) => s.units.ai >= 1 },
-      { id: "amer", cost: 250000, show: ready(1), buy: phaseUp(2) },
-      { id: "global", cost: 5e6, show: ready(2), buy: phaseUp(3) },
-      { id: "mars", cost: 2e9, show: ready(3), buy: phaseUp(4) },
-      { id: "ipo", cost: 0, repeat: true, show: (s) => s.earned >= 5e9, buy: (s) => { const n = s.ipos + 1; Object.assign(s, fresh0(), { ipos: n }); say("ipo"); } },
-    ];
-    const fresh0 = () => ({ cash: 0, earned: 0, leads: 0, leadsTotal: 0, cust: 0, trust: 1, phase: 0, ipos: 0,
-      units: { sdr: 0, ae: 0, mkt: 0, cs: 0, partner: 0, ai: 0 }, ups: {}, flags: {}, log: [], t: Date.now() });
-    let s = fresh0();
-    let logDirty = true, upsKey = "";
-    try { const saved = JSON.parse(store.get(KEY) || "null"); if (saved && typeof saved === "object") s = Object.assign(fresh0(), saved, { units: Object.assign(fresh0().units, saved.units || {}) }); } catch {}
-
-    const E = () => t("eng");
-    function say(k, x) { s.log.push(x ? { k, x } : { k }); if (s.log.length > 30) s.log.shift(); logDirty = true; }
-    const cost = (u) => Math.ceil(u.base * Math.pow(1.15, s.units[u.id]));
+    const KEY = "rp-engine-v2", DAY = 20; // real seconds per game day
+    const TAM = [2000, 15000, 120000, 1500000];
+    const MARKET_COST = [25000, 400000, 5e6];
+    const ROUNDS = [{ amt: 150000, mult: 2, cust: 15, rev: 15 }, { amt: 1.5e6, mult: 2.5, cust: 80, rev: 120 }, { amt: 12e6, mult: 3, cust: 500, rev: 900 }, { amt: 60e6, mult: 3, cust: 4000, rev: 7000 }];
+    const ROLES = {
+      assistant: { fee: 150, sal: 0.4, dur: 2.5, show: (s) => s.cust >= 1 },
+      ae: { fee: 600, sal: 1.4, dur: 6, show: (s) => s.team.assistant >= 1 },
+      bdr: { fee: 400, sal: 0.9, dur: 4, show: (s) => s.team.ae >= 1 },
+      support: { fee: 300, sal: 0.6, dur: 5, show: (s) => s.cust >= 8 },
+      am: { fee: 900, sal: 1.2, dur: 7, show: (s) => s.cust >= 25 },
+      marketer: { fee: 2500, sal: 1.5, dur: 10, show: (s) => s.round >= 1 },
+    };
+    const ROLE_IDS = Object.keys(ROLES);
+    const ACTS = { call: 0.5, email: 0.25, link: 0.1, post: 2, aipost: 0.1, tune: 2, follow: 0.3, pitch: 1 };
+    const NAMES = ["Ana", "Bruno", "Camila", "Diego", "Fernanda", "Gabriel", "Isabela", "João", "Larissa", "Mateo", "Natalia", "Pedro", "Rafaela", "Santiago", "Sofía", "Thiago", "Valentina", "Lucas", "Mariana", "Rodrigo", "Carla", "Andrés", "Beatriz", "Felipe", "Lucía", "Tomás", "Paula", "Martín"];
+    const fresh0 = (ipos = 0) => ({ cash: 300, earned: 0, hours: 10, trust: 50, morale: 70, leads: 0, meet: 0, conns: 0, fol: 0, cust: 0, ai: 0, phase: 0, round: 0, quota: null, ipos,
+      team: Object.fromEntries(ROLE_IDS.map((r) => [r, 0])), staff: [], acc: {}, flags: {}, log: [], day: 0, t: Date.now() });
+    let s = fresh0(), toastMsg = "", logDirty = true, coKey = "";
+    try {
+      const saved = JSON.parse(store.get(KEY) || "null");
+      if (saved && typeof saved === "object") { const b = fresh0(); s = Object.assign(b, saved, { team: Object.assign(b.team, saved.team || {}) }); }
+    } catch {}
+    const G = () => t("g2");
+    const fill = (str, o) => str.replace(/\{(\w+)\}/g, (m, k) => (k in o ? o[k] : m));
     const big = (n) => {
       if (!isFinite(n)) return "∞";
-      if (Math.abs(n) < 1000) return Math.abs(n) < 10 && n % 1 ? n.toFixed(1) : String(Math.floor(n));
-      const u = ["K", "M", "B", "T", "Qa", "Qi"]; let i = -1, v = n;
+      const a = Math.abs(n);
+      if (a < 1000) return a < 10 && n % 1 ? n.toFixed(1) : String(Math.floor(n));
+      const u = ["K", "M", "B", "T", "Qa"]; let i = -1, v = n;
       while (Math.abs(v) >= 1000 && i < u.length - 1) { v /= 1000; i++; }
       return v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0) + u[i];
     };
-    const money = (n) => "US$" + big(n);
-    const rates = () => {
-      const u = s.units, up = s.ups;
-      return {
-        close: 0.15 * (up.icp ? 1.6 : 1) * (up.review ? 1.3 : 1) * s.trust,
-        aeCap: 0.5 * (up.crm ? 2 : 1),
-        partner: 0.06 * (up.jvp ? 2 : 1) * (up.enable ? 2 : 1) * (up.review ? 1.5 : 1),
-        leadGen: u.sdr * 0.6 + u.mkt * 3 + u.ai * 25 * (up.whatsapp ? 2 : 1),
-        arpc: 0.6 * (up.upsell ? 2 : 1) * (1 + 0.06 * u.cs) * (1 + 0.5 * s.ipos),
-        churn: 0.01 / 60 / (1 + 0.3 * u.cs),
-      };
-    };
+    const money = (n) => (n < 0 ? "−US$" : "US$") + big(Math.abs(n));
+    const clampS = () => { s.trust = clamp(s.trust, 0, 100); s.morale = clamp(s.morale, 0, 100); s.cust = Math.max(0, Math.min(TAM[s.phase], s.cust)); };
+    const say = (k, o) => { s.log.push(o ? { k, o } : { k }); if (s.log.length > 30) s.log.shift(); logDirty = true; };
+    const toast = (k, o) => { toastMsg = fill(G().toast[k], o || {}); };
+    const room = () => Math.max(0, 1 - s.cust / TAM[s.phase]);
+    const prod = () => 0.6 + s.morale / 125;
+    const hoursCap = () => 10 + 1.5 * Math.min(4, s.team.assistant);
+    const replyP = () => clamp(0.18 + s.ai * 0.04 + s.trust / 500, 0, 0.6);
+    const closeP = () => clamp(0.3 + Math.min(0.15, 0.03 * s.team.bdr) + s.trust / 400 + s.ai * 0.01, 0.05, 0.7);
+    const arpc = () => 1.2 * (1 + 0.1 * Math.min(s.team.am, s.cust / 40)) * (1 + 0.5 * s.ipos);
+    const revenue = () => s.cust * arpc();
+    const payroll = () => ROLE_IDS.reduce((a, r) => a + s.team[r] * ROLES[r].sal, 0);
+    const fee = (r) => Math.ceil(ROLES[r].fee * Math.pow(1.12, s.team[r]));
+
+    function work(r, k) {
+      const rm = room();
+      if (r === "assistant") { s.leads += k * 0.6 * replyP() * rm; s.conns += k * 0.4; }
+      else if (r === "bdr") { const use = Math.min(s.leads, k); s.leads -= use; s.meet += use * 0.55; const calls = k - use; s.meet += calls * 0.3 * rm; s.trust -= calls * 0.15; }
+      else if (r === "ae") { const use = Math.min(s.meet, k); s.meet -= use; s.cust += use * closeP(); }
+      else if (r === "marketer") { s.fol += k * 15 * (1 + s.ai * 0.1); s.trust += k * 0.3; }
+    }
     function step(dt) {
-      const r = rates(), tam = TAM[s.phase], room = Math.max(0, 1 - s.cust / tam);
-      const gen = r.leadGen * room * dt;
-      s.leads += gen; s.leadsTotal += gen;
-      const proc = Math.min(s.leads, s.units.ae * r.aeCap * dt);
-      s.leads -= proc; s.cust += proc * r.close;
-      s.cust += s.units.partner * r.partner * room * dt;
-      s.cust = Math.min(tam, s.cust - s.cust * r.churn * dt);
-      const rev = s.cust * r.arpc * dt;
-      s.cash += rev; s.earned += rev;
+      s.day += dt;
+      s.hours = Math.min(hoursCap(), s.hours + 0.5 * dt);
+      const rm = room();
+      const conv = s.conns * 0.004 * dt;
+      s.conns -= conv; s.leads += (conv + s.fol * 0.002 * dt) * rm;
+      const p = prod();
+      ROLE_IDS.forEach((r) => {
+        if (!s.team[r]) return;
+        s.acc[r] = (s.acc[r] || 0) + (dt * p * s.team[r]) / ROLES[r].dur;
+        const k = Math.floor(s.acc[r]); if (k) { s.acc[r] -= k; work(r, k); }
+      });
+      const cap = 8 + 25 * s.team.support + 10 * s.team.am;
+      const over = Math.max(0, s.cust - cap) / Math.max(1, s.cust);
+      s.cust -= s.cust * (0.0004 / (1 + 0.2 * s.team.am) + 0.01 * over) * dt;
+      if (over > 0.05) { s.trust -= over * 0.3 * dt; if (!s.flags.over) { s.flags.over = 1; say("overload"); } } else s.flags.over = 0;
+      const rev = revenue();
+      s.cash += (rev - payroll()) * dt; s.earned += rev * dt;
+      if (s.cash < 0 && payroll() > 0) { s.morale -= 0.5 * dt; if (!s.flags.late) { s.flags.late = 1; say("payroll"); } } else s.flags.late = 0;
+      s.morale += (70 - s.morale) * 0.002 * dt;
+      const q = s.quota;
+      if (q) {
+        const frac = (s.day - q.start) / q.dur, prog = (rev - q.from) / Math.max(1, q.target - q.from);
+        s.morale += (prog >= frac ? 0.15 : -0.3) * dt;
+        if (s.day >= q.start + q.dur) {
+          s.quota = null;
+          if (rev >= q.target) { s.morale += 15; s.trust += 5; say("hit"); }
+          else {
+            s.morale -= 25; s.trust -= 5; say("miss");
+            for (let i = 0; i < 1 + Math.floor(Math.random() * 2) && s.staff.length; i++) {
+              const j = Math.floor(Math.random() * s.staff.length), who = s.staff.splice(j, 1)[0];
+              s.team[who.r] = Math.max(0, s.team[who.r] - 1); say("quit", { n: who.n });
+            }
+          }
+        }
+      }
+      clampS();
     }
     function milestones() {
-      const f = s.flags, hit = (k, cond) => { if (!f[k] && cond) { f[k] = 1; say(k); } };
-      hit("start", true);
-      hit("lead1", s.leadsTotal >= 1);
-      hit("cust1", s.cust >= 1); hit("cust10", s.cust >= 10); hit("cust100", s.cust >= 100); hit("cust1k", s.cust >= 1000);
-      hit("partner1", s.units.partner >= 1); hit("ai", s.units.ai >= 1);
-      if (!f["full" + s.phase] && s.cust >= TAM[s.phase] * 0.99) { f["full" + s.phase] = 1; say("full"); }
+      const hit = (k, c) => { if (!s.flags[k] && c) { s.flags[k] = 1; say(k); } };
+      hit("start", true); hit("cust1", s.cust >= 1); hit("cust10", s.cust >= 10); hit("cust100", s.cust >= 100);
     }
-    // catch up after time away
+
+    // catch up after time away (max 2 hours)
     (() => {
-      const away = Math.min(8 * 3600, Math.max(0, (Date.now() - (s.t || Date.now())) / 1000));
-      if (away < 30 || !(s.cust > 0 || s.units.sdr > 0)) return;
+      const away = Math.min(7200, Math.max(0, (Date.now() - (s.t || Date.now())) / 1000));
+      if (away < 30 || !s.staff.length) return;
       const before = s.cash;
       for (let i = 0; i < away; i++) step(1);
-      say("away", money(s.cash - before));
+      say("away", { x: money(s.cash - before) });
     })();
 
-    // ---- UI ----
-    const $e = (id) => document.getElementById(id);
-    const unitsEl = $e("eUnits"), upsEl = $e("eUps"), logEl = $e("eLog");
-    unitsEl.innerHTML = UNITS.map((u) => `<li data-u="${u.id}" hidden><div><b></b> <span class="eng__n"></span><small></small></div><button type="button"></button></li>`).join("");
-    UNITS.forEach((u) => {
-      $(`[data-u="${u.id}"] button`, unitsEl).addEventListener("click", () => {
-        const c = cost(u); if (s.cash < c) return;
-        s.cash -= c; s.units[u.id]++; milestones(); render();
-      });
-    });
-    upsEl.addEventListener("click", (e) => {
-      const b = e.target.closest("button[data-up]"); if (!b) return;
-      const u = UPS.find((x) => x.id === b.dataset.up); if (!u || s.cash < u.cost) return;
-      s.cash -= u.cost; if (!u.repeat) s.ups[u.id] = true; if (u.buy) u.buy(s);
-      upsKey = ""; milestones(); render(); save();
-    });
-    $e("eCall").addEventListener("click", () => { s.leads += 1; s.leadsTotal += 1; milestones(); render(); });
-    $e("ePitch").addEventListener("click", () => { if (s.leads < 1) return; s.leads -= 1; s.cust = Math.min(TAM[s.phase], s.cust + rates().close); milestones(); render(); });
-    $e("eReset").addEventListener("click", () => { if (confirm(E().resetQ)) { s = fresh0(); upsKey = ""; logDirty = true; milestones(); save(); render(); } });
-    $("#gameStart").addEventListener("click", () => { goTo($("#play")); setTimeout(() => $e("eCall").focus({ preventScroll: true }), reduce ? 0 : 700); });
-
-    function render() {
-      const L = E(), r = rates(), tam = TAM[s.phase];
-      $e("eCash").textContent = money(s.cash);
-      $e("eRev").textContent = money(s.cust * r.arpc) + "/s";
-      $e("eCust").textContent = big(Math.floor(s.cust));
-      $e("eLeads").textContent = big(Math.floor(s.leads));
-      $e("eTrust").textContent = Math.round(s.trust * 100) + "%";
-      $e("eTrust").classList.toggle("bad", s.trust < 1);
-      $e("eMarket").textContent = L.phases[s.phase] + (s.ipos ? ` · ${L.ipos} ${s.ipos}` : "");
-      const pct = Math.min(100, (s.cust / tam) * 100);
-      $e("eBar").style.width = pct + "%";
-      $e("ePct").textContent = `${big(Math.floor(s.cust))} / ${big(tam)}`;
-      $e("ePitch").disabled = s.leads < 1;
-      UNITS.forEach((u) => {
-        const li = $(`[data-u="${u.id}"]`, unitsEl), on = u.show(s) || s.units[u.id] > 0;
-        li.hidden = !on; if (!on) return;
-        const [name, desc] = L.units[u.id], c = cost(u), b = $("button", li);
-        $("b", li).textContent = name; $(".eng__n", li).textContent = "×" + s.units[u.id]; $("small", li).textContent = desc;
-        b.textContent = money(c); b.disabled = s.cash < c;
-      });
-      const vis = UPS.filter((u) => (u.repeat || !s.ups[u.id]) && u.show(s)).sort((a, b) => a.cost - b.cost);
-      const key = lang + vis.map((u) => u.id).join(",");
-      if (key !== upsKey) {
-        upsKey = key;
-        upsEl.innerHTML = vis.length ? vis.map((u) => `<li><div><b>${L.upg[u.id][0]}</b><small>${L.upg[u.id][1]}</small></div><button type="button" data-up="${u.id}">${u.cost ? money(u.cost) : "IPO"}</button></li>`).join("") : `<li class="eng__empty">${L.none}</li>`;
+    // ---- founder actions ----
+    const roll = (p) => Math.random() < p;
+    function act(id) {
+      const cost = id === "email" && s.ai >= 3 ? 0.1 : id === "tune" ? ACTS.tune + s.ai : ACTS[id];
+      if (id === "follow" && s.leads < 1) return toast("noLead");
+      if (id === "pitch" && s.meet < 1) return toast("noMeet");
+      if (id === "tune" && s.ai >= 5) return toast("tuneMax");
+      if (s.hours < cost) return toast("noHours");
+      s.hours -= cost;
+      const rm = room();
+      switch (id) {
+        case "call": s.trust -= 1; if (roll(0.35 * rm + 0.05)) { s.meet += 1; toast("callYes"); } else toast("callNo"); break;
+        case "email": s.trust -= 0.05; if (roll(replyP() * rm)) { s.leads += 1; toast("emailYes"); } else toast("emailNo"); break;
+        case "link": s.conns += 1; toast("link"); break;
+        case "post": { const f = Math.round(8 + s.trust / 5); s.fol += f; s.trust += 2; toast("post", { f }); break; }
+        case "aipost":
+          if (s.ai < 3) {
+            const parts = slopParts(), pick = parts.find((p) => p[1] === 2) || parts.find((p) => p[1] === 1) || ["", 0], line = pick[0].replace(/\n/g, " ");
+            s.trust -= 4; s.fol += 2; toast("aiSlop", { x: line.length > 90 ? line.slice(0, 88) + "…" : line });
+            if (!s.flags.slop && s.trust < 30) { s.flags.slop = 1; say("slop"); }
+          } else { const f = Math.round(6 + s.ai * 3); s.fol += f; s.trust += 1; toast("aiGood", { f }); }
+          break;
+        case "tune": s.ai += 1; toast("tune", { n: s.ai }); break;
+        case "follow": s.leads -= 1; if (roll(0.45)) { s.meet += 1; toast("followYes"); } else toast("followNo"); break;
+        case "pitch": s.meet -= 1; if (roll(closeP())) { s.cust += 1; toast("pitchYes"); } else toast("pitchNo"); break;
       }
-      $$("button[data-up]", upsEl).forEach((b) => { const u = UPS.find((x) => x.id === b.dataset.up); b.disabled = s.cash < u.cost; });
+      clampS(); milestones(); render();
+    }
+    function hire(r) {
+      const f = fee(r);
+      if (s.cash < f) return toast("noCash");
+      s.cash -= f; s.team[r]++;
+      const used = new Set(s.staff.map((x) => x.n));
+      const n = NAMES.find((x) => !used.has(x) && roll(0.3)) || NAMES.find((x) => !used.has(x)) || pickOne(NAMES);
+      s.staff.push({ n, r });
+      say("hire", { n, r });
+      render();
+    }
+    function company(id) {
+      const L = G();
+      if (id === "market") {
+        if (s.cash < MARKET_COST[s.phase]) return toast("noCash");
+        if (s.hours < 6) return toast("noHours");
+        s.cash -= MARKET_COST[s.phase]; s.hours -= 6; s.phase++; say("market", { p: s.phase });
+      } else if (id === "raise") {
+        const R = ROUNDS[s.round];
+        if (s.cust < R.cust || revenue() < R.rev) return toast("needMore", { c: R.cust, r: money(R.rev) });
+        if (s.hours < 4) return toast("noHours");
+        s.hours -= 4;
+        if (!roll(0.35 + s.trust / 150)) return toast("raiseNo");
+        const rev = Math.max(1, revenue());
+        s.cash += R.amt; s.quota = { from: rev, target: rev * R.mult, start: s.day, dur: 15 * DAY, round: s.round };
+        say("raise", { rd: s.round, x: money(R.amt), q: money(rev * R.mult) }); s.round++;
+      } else if (id === "ipo") {
+        const n = s.ipos + 1; s = fresh0(n); say("ipo"); milestones();
+      }
+      coKey = ""; render(); save();
+    }
+
+    // ---- UI ----
+    const $g = (id) => document.getElementById(id);
+    const actsEl = $g("gActs"), hireEl = $g("gHire"), coEl = $g("gCo"), officeEl = $g("gOffice"), logEl = $g("gLog");
+    actsEl.innerHTML = Object.keys(ACTS).map((a) => `<button type="button" data-a="${a}"><b></b><small></small></button>`).join("");
+    actsEl.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b) act(b.dataset.a); });
+    hireEl.innerHTML = ROLE_IDS.map((r) => `<li data-r="${r}" hidden><div><b></b> <span class="eng__n"></span><small></small></div><button type="button"></button></li>`).join("");
+    hireEl.addEventListener("click", (e) => { const li = e.target.closest("button") && e.target.closest("[data-r]"); if (li) hire(li.dataset.r); });
+    coEl.addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) company(b.dataset.c); });
+    $g("gReset").addEventListener("click", () => { if (confirm(G().resetQ)) { s = fresh0(); coKey = ""; logDirty = true; toastMsg = ""; milestones(); save(); render(); } });
+    $("#gameStart").addEventListener("click", () => { goTo($("#play")); setTimeout(() => $('[data-a="call"]', actsEl).focus({ preventScroll: true }), reduce ? 0 : 700); });
+
+    // desks: cosmetic progress per visible person, driven by the same productivity
+    const desks = new Map();
+    let officeKey = "";
+    function renderOffice(dt) {
+      const L = G(), shown = s.staff.slice(0, 12);
+      const key = lang + shown.map((p) => p.n + p.r).join(",") + "|" + s.staff.length;
+      if (key !== officeKey) {
+        officeKey = key;
+        if (!s.staff.length) officeEl.innerHTML = `<p class="g2__empty">${L.empty}</p>`;
+        else {
+          officeEl.innerHTML = shown.map((p, i) => `<div class="desk desk--${p.r}" data-i="${i}"><span class="desk__av">${p.n.slice(0, 2)}</span><div class="desk__txt"><b>${p.n}</b><small>${L.roles[p.r][0]}</small><em></em></div><span class="desk__mood"></span><i class="desk__bar"><b></b></i></div>`).join("")
+            + (s.staff.length > 12 ? `<div class="desk desk--more">+${s.staff.length - 12}</div>` : "");
+        }
+      }
+      const pr = prod(), mood = s.morale > 75 ? "😄" : s.morale > 55 ? "🙂" : s.morale > 35 ? "😐" : s.morale > 18 ? "😟" : "😫";
+      shown.forEach((p, i) => {
+        const el = $(`.desk[data-i="${i}"]`, officeEl); if (!el) return;
+        let d = desks.get(p.n + p.r);
+        if (!d) { d = { p: Math.random(), task: Math.floor(Math.random() * 4) }; desks.set(p.n + p.r, d); }
+        d.p += (dt * pr) / ROLES[p.r].dur;
+        if (d.p >= 1) { d.p = 0; d.task = Math.floor(Math.random() * 4); el.classList.remove("done"); void el.offsetWidth; el.classList.add("done"); }
+        const tasks = L.tasks[p.r];
+        $("em", el).textContent = tasks[d.task % tasks.length] + "…";
+        $(".desk__bar b", el).style.width = (d.p * 100).toFixed(1) + "%";
+        $(".desk__mood", el).textContent = mood;
+      });
+    }
+    function render(dt = 0) {
+      const L = G(), rev = revenue();
+      const set = (id, v) => { const el = $g(id); if (el.textContent !== v) el.textContent = v; };
+      set("gCash", money(s.cash)); $g("gCash").classList.toggle("bad", s.cash < 0);
+      set("gRev", money(rev - payroll()) + "/s");
+      set("gCust", big(Math.floor(s.cust)));
+      set("gShare", `${L.markets[s.phase]} · ${((s.cust / TAM[s.phase]) * 100).toFixed(s.cust / TAM[s.phase] < 0.1 ? 1 : 0)}%`);
+      set("gHours", `${s.hours.toFixed(1)} / ${hoursCap().toFixed(0)}h`);
+      $g("gHoursBar").style.width = (s.hours / hoursCap()) * 100 + "%";
+      set("gTrust", Math.round(s.trust) + "%"); $g("gTrust").classList.toggle("bad", s.trust < 35);
+      set("gMorale", Math.round(s.morale) + "%"); $g("gMorale").classList.toggle("bad", s.morale < 40);
+      set("gDay", String(Math.floor(s.day / DAY) + 1));
+      set("gFunnel", `${L.funnel.leads} ${big(Math.floor(s.leads))} · ${L.funnel.meet} ${big(Math.floor(s.meet))} · ${L.funnel.conns} ${big(Math.floor(s.conns))} · ${L.funnel.fol} ${big(Math.floor(s.fol))} · ${L.funnel.ai} ${s.ai}/5`);
+      set("gToast", toastMsg);
+      const q = s.quota, qEl = $g("gQuota");
+      qEl.hidden = !q;
+      if (q) {
+        set("gQuotaTxt", fill(L.quota, { r: L.rounds[q.round], c: money(rev), t: money(q.target), d: Math.max(0, Math.ceil((q.start + q.dur - s.day) / DAY)) }));
+        $g("gQuotaBar").style.width = clamp((rev - q.from) / Math.max(1, q.target - q.from), 0, 1) * 100 + "%";
+        $g("gQuotaBar").style.setProperty("--t", ((s.day - q.start) / q.dur * 100).toFixed(1) + "%");
+      }
+      $$("[data-a]", actsEl).forEach((b) => {
+        const a = b.dataset.a, [name, desc] = L.acts[a];
+        const cost = a === "email" && s.ai >= 3 ? 0.1 : a === "tune" ? ACTS.tune + s.ai : ACTS[a];
+        $("b", b).textContent = name; $("small", b).textContent = `${cost}h · ${desc}`;
+        b.disabled = s.hours < cost || (a === "follow" && s.leads < 1) || (a === "pitch" && s.meet < 1) || (a === "tune" && s.ai >= 5);
+        b.classList.toggle("warn", a === "aipost" && s.ai < 3);
+      });
+      ROLE_IDS.forEach((r) => {
+        const li = $(`[data-r="${r}"]`, hireEl), on = ROLES[r].show(s) || s.team[r] > 0;
+        li.hidden = !on; if (!on) return;
+        const [name, desc] = L.roles[r], f = fee(r);
+        $("b", li).textContent = name; $(".eng__n", li).textContent = "×" + s.team[r];
+        $("small", li).textContent = `${desc} · ${money(ROLES[r].sal)}${L.salary}`;
+        const b = $("button", li); b.textContent = `${L.hireBtn} ${money(f)}`; b.disabled = s.cash < f;
+      });
+      const items = [];
+      if (s.phase < 3 && s.cust >= TAM[s.phase] * 0.4) items.push({ id: "market", name: fill(L.comp.market, { m: L.markets[s.phase + 1] }), desc: L.comp.marketD, cost: MARKET_COST[s.phase] });
+      if (s.round < 4 && !s.quota && s.cust >= 10) items.push({ id: "raise", name: fill(L.comp.raise, { r: L.rounds[s.round] }), desc: L.comp.raiseD, cost: 0 });
+      if (s.round >= 4 && s.phase >= 3 && !s.quota && rev >= 40000) items.push({ id: "ipo", name: L.comp.ipo, desc: L.comp.ipoD, cost: 0 });
+      const key = lang + items.map((x) => x.id + x.name).join("|");
+      if (key !== coKey) {
+        coKey = key;
+        coEl.innerHTML = items.length ? items.map((x) => `<li><div><b>${x.name}</b><small>${x.desc}</small></div><button type="button" data-c="${x.id}">${x.cost ? money(x.cost) : "→"}</button></li>`).join("") : "";
+        $g("gCoH").hidden = !items.length;
+      }
       if (logDirty) {
         logDirty = false;
-        logEl.innerHTML = s.log.slice(-6).reverse().map((e) => `<li>${(L.log[e.k] || "").replace("{x}", e.x || "")}</li>`).join("");
+        logEl.innerHTML = s.log.slice(-6).reverse().map((e) => {
+          const o = Object.assign({}, e.o || {});
+          if (e.k === "hire" && o.r) o.r = L.roles[o.r][0];
+          if (e.k === "raise") o.r = L.rounds[o.rd];
+          if (e.k === "market") o.m = L.markets[o.p];
+          return `<li>${fill(L.log[e.k] || "", o)}</li>`;
+        }).join("");
       }
+      renderOffice(dt);
     }
     function labels() {
-      const L = E();
-      $e("eCall").textContent = L.call; $e("ePitch").textContent = L.pitch;
-      $e("eTeamH").textContent = L.team; $e("eUpsH").textContent = L.ups;
-      $e("eSaved").textContent = L.saved; $e("eReset").textContent = L.reset;
-      [["eCashL", "cash"], ["eRevL", "rev"], ["eCustL", "cust"], ["eLeadsL", "leads"], ["eTrustL", "trust"]].forEach(([id, k]) => { $e(id).textContent = L[k]; });
-      upsKey = ""; logDirty = true; render();
+      const L = G();
+      [["gCashL", "cash"], ["gRevL", "rev"], ["gCustL", "cust"], ["gShareL", "share"], ["gHoursL", "hours"], ["gTrustL", "trust"], ["gMoraleL", "morale"], ["gDayL", "day"]].forEach(([id, k]) => { $g(id).textContent = L.stats[k]; });
+      $g("gYouH").textContent = L.you; $g("gHireH").textContent = L.hire; $g("gCoH").textContent = L.co; $g("gOfficeH").textContent = L.office;
+      $g("gSaved").textContent = L.saved; $g("gReset").textContent = L.reset;
+      coKey = ""; officeKey = ""; logDirty = true; render();
     }
     function save() { s.t = Date.now(); store.set(KEY, JSON.stringify(s)); }
     onLang.push(labels);
     milestones();
     let last = performance.now();
     setInterval(() => {
-      const now = performance.now(); let dt = Math.min(8 * 3600, (now - last) / 1000); last = now;
+      const now = performance.now(); let dt = Math.min(7200, (now - last) / 1000); last = now;
+      const vis = dt;
       while (dt > 1) { step(1); dt -= 1; }
-      step(dt); milestones(); render();
+      step(dt); milestones(); render(Math.min(vis, 1));
     }, 200);
     setInterval(save, 5000);
     addEventListener("pagehide", save);

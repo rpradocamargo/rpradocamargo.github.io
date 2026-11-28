@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202611272335">
+<link rel="stylesheet" href="style.css?v=202611280012">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Person","name":"Reinaldo Prado de Camargo","jobTitle":"Head of Strategic Alliances and GTM, Americas & Iberia","worksFor":{"@type":"Organization","name":"Konnect Insights"},"address":{"@type":"PostalAddress","addressLocality":"São Paulo","addressCountry":"BR"},"knowsLanguage":["en","es","pt"],"sameAs":["https://www.linkedin.com/in/rpradocamargo"]}
 </script>
@@ -34,8 +34,8 @@
   <a class="mark" href="#hello" data-go aria-label="Back to start"><span>RP</span><i>/</i></a>
   <nav class="index" aria-label="Sections">
     <a href="#slop" data-go data-i18n="n.slop">01 Slop</a>
-    <a href="#offline" data-go data-i18n="n.offline">02 Offline</a>
-    <a href="#play" data-go data-i18n="n.play">03 Play</a>
+    <a href="#play" data-go data-i18n="n.play">02 Play</a>
+    <a href="#offline" data-go data-i18n="n.offline">03 Offline</a>
     <a href="#now" data-go data-i18n="n.now">04 Now</a>
     <a href="#agent" data-go data-i18n="n.agent">05 Agent</a>
     <a href="#records" data-go data-i18n="n.records">06 Records</a>
@@ -133,13 +133,58 @@
     </div>
   </section>
 
-  <!-- 02 OFFLINE -->
-  <section class="panel offline" id="offline" data-label="02 Offline" data-i18n-label="n.offline">
+  <!-- 02 PLAY -->
+  <section class="panel play" id="play" data-label="02 Play" data-i18n-label="n.play">
     <div class="grid-lines" aria-hidden="true"></div>
     <div class="col col--text">
       <p class="num">02</p>
+      <h2 data-i18n="play.h2">Revenue Engine. <span class="muted">Start alone with a phone. Build the company.</span></h2>
+      <p class="lede" data-i18n="play.lede">Cold call, email, post and pitch until you can afford to hire. Then build a team, raise money and live with the quota that comes with it. Your company is saved in this browser.</p>
+      <button class="btn btn--ink" type="button" id="gameStart" data-i18n="play.start">Start selling</button>
+    </div>
+    <div class="win win--engine" data-win style="--wx:0px;--wy:0px">
+      <div class="win__bar" data-drag><i></i><i></i><i></i><span>revenue-engine.exe · autosave on</span><em data-i18n="drag">drag me</em></div>
+      <div class="win__body g2" id="eng">
+        <dl class="g2__stats">
+          <div><dt id="gCashL">cash</dt><dd id="gCash">US$300</dd></div>
+          <div><dt id="gRevL">revenue</dt><dd id="gRev">US$0/s</dd></div>
+          <div><dt id="gCustL">customers</dt><dd id="gCust">0</dd></div>
+          <div><dt id="gShareL">market</dt><dd id="gShare">Brazil · 0%</dd></div>
+          <div><dt id="gHoursL">your hours</dt><dd id="gHours">10 / 10h</dd><i class="g2__hbar"><b id="gHoursBar"></b></i></div>
+          <div><dt id="gTrustL">trust</dt><dd id="gTrust">50%</dd></div>
+          <div><dt id="gMoraleL">morale</dt><dd id="gMorale">70%</dd></div>
+          <div><dt id="gDayL">day</dt><dd id="gDay">1</dd></div>
+        </dl>
+        <div class="g2__quota" id="gQuota" hidden><span id="gQuotaTxt"></span><i><b id="gQuotaBar"></b></i></div>
+        <div class="g2__main">
+          <div class="g2__col">
+            <h4 id="gYouH">You</h4>
+            <p class="g2__funnel" id="gFunnel"></p>
+            <div class="g2__acts" id="gActs"></div>
+            <p class="g2__toast" id="gToast" aria-live="polite"></p>
+            <h4 id="gHireH">Hire</h4>
+            <ul class="eng__list" id="gHire"></ul>
+            <h4 id="gCoH" hidden>Company</h4>
+            <ul class="eng__list" id="gCo"></ul>
+          </div>
+          <div class="g2__col g2__col--office">
+            <h4 id="gOfficeH">Office</h4>
+            <div class="g2__office" id="gOffice"></div>
+            <ol class="eng__log" id="gLog" aria-live="polite"></ol>
+          </div>
+        </div>
+        <p class="eng__foot"><span id="gSaved">Saved in your browser</span><button type="button" id="gReset">Reset</button></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 OFFLINE -->
+  <section class="panel offline" id="offline" data-label="03 Offline" data-i18n-label="n.offline">
+    <div class="grid-lines" aria-hidden="true"></div>
+    <div class="col col--text">
+      <p class="num">03</p>
       <h2 data-i18n="offline.h2">Offline, I write and produce music. <span class="muted">Berklee music production, 2012.</span></h2>
-      <p class="lede" data-i18n="offline.lede">Before sales, I ran a tech news portal and a digital studio that also made music and audio. The synth on the right is for you. Press the pads, or keys A to K.</p>
+      <p class="lede" data-i18n="offline.lede">Before sales, I ran a tech news portal and a digital studio that also made music and audio. The synth on the right is for you: pick a scale, from Dorian to Japanese Hirajoshi, change the wave and play the pads or keys A to K.</p>
       <dl class="edu">
         <div><dt data-i18n="edu0">BBA, Business Administration</dt><dd>UFMT, 2012</dd></div>
         <div><dt>Computing for Data Analysis</dt><dd>Johns Hopkins, online, 2012–2013</dd></div>
@@ -151,48 +196,14 @@
       <div class="win__bar" data-drag><i></i><i></i><i></i><span>rp-synth · scope</span><em data-i18n="drag">drag me</em></div>
       <div class="win__body synth">
         <canvas id="scope" aria-hidden="true"></canvas>
-        <div class="pads" id="pads">
-          <button type="button" data-n="0"><kbd>A</kbd>C</button>
-          <button type="button" data-n="2"><kbd>S</kbd>D</button>
-          <button type="button" data-n="4"><kbd>D</kbd>E</button>
-          <button type="button" data-n="7"><kbd>F</kbd>G</button>
-          <button type="button" data-n="9"><kbd>G</kbd>A</button>
-          <button type="button" data-n="12"><kbd>H</kbd>C</button>
-          <button type="button" data-n="14"><kbd>J</kbd>D</button>
-          <button type="button" data-n="16"><kbd>K</kbd>E</button>
+        <div class="synth__ctl">
+          <label><span id="sScaleL">Scale</span><select id="sScale"></select></label>
+          <label><span id="sRootL">Root</span><select id="sRoot"></select></label>
+          <label><span id="sWaveL">Wave</span><select id="sWave"></select></label>
         </div>
-        <button type="button" class="btn btn--small" id="chord" data-i18n="chord">Play a chord</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- 03 PLAY -->
-  <section class="panel play" id="play" data-label="03 Play" data-i18n-label="n.play">
-    <div class="grid-lines" aria-hidden="true"></div>
-    <div class="col col--text">
-      <p class="num">03</p>
-      <h2 data-i18n="play.h2">Revenue Engine. <span class="muted">Build a go-to-market company from one phone call.</span></h2>
-      <p class="lede" data-i18n="play.lede">Start with a laptop, a phone and zero customers. Hire SDRs, account executives and partners, open new markets and grow revenue. It keeps running while you read the rest of the site, and your company is saved in this browser for next time.</p>
-      <button class="btn btn--ink" type="button" id="gameStart" data-i18n="play.start">Start selling</button>
-    </div>
-    <div class="win win--engine" data-win style="--wx:0px;--wy:0px">
-      <div class="win__bar" data-drag><i></i><i></i><i></i><span>revenue-engine.exe · autosave on</span><em data-i18n="drag">drag me</em></div>
-      <div class="win__body eng" id="eng">
-        <dl class="eng__stats">
-          <div><dt id="eCashL">cash</dt><dd id="eCash">US$0</dd></div>
-          <div><dt id="eRevL">revenue</dt><dd id="eRev">US$0/s</dd></div>
-          <div><dt id="eCustL">customers</dt><dd id="eCust">0</dd></div>
-          <div><dt id="eLeadsL">leads</dt><dd id="eLeads">0</dd></div>
-          <div><dt id="eTrustL">trust</dt><dd id="eTrust">100%</dd></div>
-        </dl>
-        <div class="eng__market"><span id="eMarket">Brazil</span><i><b id="eBar"></b></i><em id="ePct">0 / 2000</em></div>
-        <div class="eng__actions"><button class="btn btn--small btn--ink" type="button" id="eCall">Cold call (+1 lead)</button><button class="btn btn--small" type="button" id="ePitch" disabled>Pitch a lead</button></div>
-        <div class="eng__cols">
-          <section aria-labelledby="eTeamH"><h4 id="eTeamH">Team</h4><ul class="eng__list" id="eUnits"></ul></section>
-          <section aria-labelledby="eUpsH"><h4 id="eUpsH">Upgrades</h4><ul class="eng__list" id="eUps"></ul></section>
-        </div>
-        <ol class="eng__log" id="eLog" aria-live="polite"></ol>
-        <p class="eng__foot"><span id="eSaved">Saved in your browser</span><button type="button" id="eReset">Reset</button></p>
+        <p class="synth__desc" id="sDesc"></p>
+        <div class="pads" id="pads"></div>
+        <div class="synth__btns"><button type="button" class="btn btn--small btn--ink" id="scaleRun">Play the scale</button><button type="button" class="btn btn--small" id="chord" data-i18n="chord">Play a chord</button></div>
       </div>
     </div>
   </section>
@@ -417,7 +428,7 @@
   <form class="term__in" id="termForm" autocomplete="off"><label for="termInput">$</label><input id="termInput" spellcheck="false" autocapitalize="off" data-i18n-attr="placeholder:term.ph" placeholder="type help"></form>
 </div>
 
-<script src="i18n.js?v=202611272335" defer></script>
-<script src="main.js?v=202611272335" defer></script>
+<script src="i18n.js?v=202611280012" defer></script>
+<script src="main.js?v=202611280012" defer></script>
 </body>
 </html>
