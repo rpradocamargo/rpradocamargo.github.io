@@ -719,10 +719,12 @@
       agent: { fee: 2000, sal: 0.6, dur: 2, show: (s) => !!s.pj.agents },
     };
     const ROLE_IDS = Object.keys(ROLES), HUMAN = ROLE_IDS.filter((r) => r !== "agent");
-    const ACTS = { call: 0.5, email: 0.25, link: 0.1, post: 2, aipost: 0.1, tune: 1.5, follow: 0.3, pitch: 1 };
+    const ACTS = { call: 0.5, email: 0.25, link: 0.1, post: 2, aipost: 0.1, tune: 1.5, follow: 0.3, pitch: 1, deal: 1, revive: 1, ppitch: 2, pengage: 1, pmanage: 1.5 };
+    const PARTNER_ACTS = ["ppitch", "pengage", "pmanage"];
     // one-time projects, Universal Paperclips style: they show up, you pay, they vanish
     const PROJ = [
       { id: "crm", h: 3, c: 0, show: (s) => s.cust >= 1 },
+      { id: "inbox", h: 3, c: 800, show: (s) => s.ai >= 5 && !!s.flags.queue },
       { id: "script", h: 4, c: 0, show: (s) => s.stat.calls >= 12 },
       { id: "cases", h: 6, c: 200, show: (s) => s.cust >= 5 },
       { id: "annual", h: 8, c: 1500, show: (s) => s.cust >= 15 },
@@ -732,11 +734,13 @@
       { id: "autohr", h: 6, c: 300000, show: (s) => s.pj.agents && s.ai >= 30 },
     ];
     // people situations: options in button order, and what happens if you ignore the card
-    const EV_OPTS = { raise: ["give", "no", "fire"], envy: ["give", "all", "no"], slack: ["coach", "fire", "ignore"], poach: ["counter", "let"], burn: ["off", "ignore"], fear: ["promise", "honest", "train"], sprinklr: ["value", "discount", "walk"] };
-    const EV_DEF = { raise: "no", envy: "no", slack: "ignore", poach: "let", burn: "ignore", fear: "silence", sprinklr: "walk" };
+    const EV_OPTS = { raise: ["give", "no", "fire"], envy: ["give", "all", "no"], slack: ["coach", "fire", "ignore"], poach: ["counter", "let"], burn: ["off", "ignore"], fear: ["promise", "honest", "train"], viral: ["ride", "skip"], rfp: ["answer", "pass"], outage: ["credit", "blame"], algo: ["adapt", "more"], podcast: ["go", "decline"], sprinklr: ["value", "discount", "walk"] };
+    const EV_DEF = { raise: "no", envy: "no", slack: "ignore", poach: "let", burn: "ignore", fear: "silence", sprinklr: "walk", viral: "skip", rfp: "pass", outage: "blame", algo: "more", podcast: "decline" };
+    // situations that don't involve a specific employee
+    const NOSTAFF = new Set(["sprinklr", "viral", "rfp", "outage", "algo", "podcast"]);
     const EV_TTL = 40;
     const NAMES = ["Ana", "Bruno", "Camila", "Diego", "Fernanda", "Gabriel", "Isabela", "João", "Larissa", "Mateo", "Natalia", "Pedro", "Rafaela", "Santiago", "Sofía", "Thiago", "Valentina", "Lucas", "Mariana", "Rodrigo", "Carla", "Andrés", "Beatriz", "Felipe", "Lucía", "Tomás", "Paula", "Martín", "Renata", "Emilio", "Juliana", "Hugo"];
-    const fresh0 = (legacy = 0) => ({ cash: 300 * (1 + legacy), earned: 0, hours: 8, trust: 50, morale: 70, fear: 0, leads: 0, meet: 0, conns: 0, fol: 0, cust: 0, partners: 0,
+    const fresh0 = (legacy = 0) => ({ cash: 300 * (1 + legacy), earned: 0, hours: 8, trust: 50, morale: 70, fear: 0, leads: 0, hot: 0, meet: 0, opps: 0, stale: 0, conns: 0, fol: 0, cfol: 0, heat: 0, inb: 0, queue: 0, phealth: 100, cust: 0, partners: 0,
       ai: Math.min(9, legacy * 3), phase: 0, round: 0, quota: null, legacy, disc: 0, team: Object.fromEntries(ROLE_IDS.map((r) => [r, 0])), staff: [], uid: 0,
       pj: {}, stat: { calls: 0 }, acc: {}, flags: {}, ev: null, evNext: 60, log: [], day: 0, t: Date.now() });
     let s = fresh0(), toastMsg = "", logDirty = true, coKey = "", pjKey = "", evKey = "";
@@ -763,7 +767,7 @@
     const roll = (p) => Math.random() < p;
     const clampS = () => {
       s.trust = clamp(s.trust, 0, 100); s.morale = clamp(s.morale, 0, 100); s.fear = clamp(s.fear, 0, 100);
-      s.cust = Math.max(0, Math.min(TAM[s.phase], s.cust)); s.partners = Math.max(0, s.partners);
+      s.cust = Math.max(0, Math.min(TAM[s.phase], s.cust)); s.partners = Math.max(0, s.partners); s.phealth = clamp(s.phealth, 0, 100);
     };
     const say = (k, o) => { s.log.push(o ? { k, o } : { k }); if (s.log.length > 30) s.log.shift(); logDirty = true; };
     const toast = (k, o) => { toastMsg = fill(G().toast[k], o || {}); };
@@ -779,6 +783,9 @@
     const sal = (p) => ROLES[p.r].sal * (p.m || 1);
     const payroll = () => s.staff.reduce((a, p) => a + sal(p), 0) + s.team.agent * ROLES.agent.sal;
     const fee = (r) => Math.ceil(ROLES[r].fee * Math.pow(r === "agent" ? 1.06 : 1.15, s.team[r]));
+    // LinkedIn: posting heat decays over time; too much heat reads as spam and kills reach
+    const reach = () => clamp(1.3 - s.heat * 0.15, 0.2, 1);
+    const engage = () => clamp(2 + s.trust / 20 + s.ai * 0.05 - s.heat * 1.5, 0.2, 12);
     const marketCost = () => Math.round(MARKET_COST[s.phase] * (1 - Math.min(0.6, s.partners * 0.03)));
     const replacing = () => !!s.pj.autohr && s.ai >= 40;
     const speed = () => (s.pj.adv ? 0.6 : 1);
@@ -803,13 +810,14 @@
     // ---- simulation ----
     function work(r, k) {
       const rm = room();
-      if (r === "assistant") { const m = s.pj.adv ? 2 : 1; s.leads += k * m * 0.6 * replyP() * rm; s.conns += k * m * 0.4; }
-      else if (r === "bdr") { const use = Math.min(s.leads, k); s.leads -= use; s.meet += use * 0.55; const calls = k - use; s.meet += calls * 0.28 * rm; s.trust -= calls * (s.pj.script ? 0.08 : 0.15); }
-      else if (r === "ae") { const use = Math.min(s.meet, k); s.meet -= use; s.cust += use * closeP(); }
-      else if (r === "marketer") { s.fol += k * 15 * (1 + s.ai * 0.05); s.trust += k * 0.3; }
-      else if (r === "pm") { s.partners += k * (s.trust > 40 ? 1 : 0.4); if (!s.flags.partner1 && s.partners >= 1) { s.flags.partner1 = 1; say("partner1"); } }
+      if (r === "assistant") { const m = s.pj.adv ? 2 : 1; s.leads += k * m * 0.3 * replyP() * rm; s.conns += k * m * 0.4; s.queue = Math.max(0, s.queue - k * m * 0.3); }
+      else if (r === "support") s.queue = Math.max(0, s.queue - k * 0.2);
+      else if (r === "bdr") { let n = k; const h = Math.min(s.hot, n); s.hot -= h; n -= h; s.meet += h * 0.45; const c = Math.min(s.leads, n); s.leads -= c; n -= c; s.meet += c * 0.15; s.meet += n * 0.04 * rm; s.trust -= n * (s.pj.script ? 0.08 : 0.15); }
+      else if (r === "ae") { let n = k; const o = Math.min(s.opps, n); s.opps -= o; n -= o; s.cust += o * closeP(); const u = Math.min(s.meet, n); s.meet -= u; s.cust += u * closeP() * 0.7; }
+      else if (r === "marketer") { s.cfol += k * 15 * (1 + s.ai * 0.05); s.trust += k * 0.3; }
+      else if (r === "pm") { s.phealth += k * 8; s.partners += k * (s.trust > 40 ? 0.5 : 0.2); }
       else if (r === "spec") s.fear -= k * 0.5;
-      else if (r === "agent") { const use = Math.min(s.meet, k * 0.5); s.meet -= use; s.cust += use * closeP(); s.meet += (k - use) * 0.3 * rm; s.leads += k * 0.2 * rm; }
+      else if (r === "agent") { const use = Math.min(s.meet, k * 0.5); s.meet -= use; s.cust += use * closeP() * 0.7; s.meet += (k - use) * 0.1 * rm; s.leads += k * 0.2 * rm; s.queue = Math.max(0, s.queue - k * 0.5); }
     }
     function aiHR() {
       if (replacing()) {
@@ -835,12 +843,18 @@
       s.hours = Math.min(hoursCap(), s.hours + regen() * dt);
       const rm = room();
       const conv = s.conns * 0.004 * dt;
-      s.conns -= conv; s.leads += (conv * 0.15 + s.fol * 0.002 * dt) * rm; // most accepted invites never reply
+      s.conns -= conv; s.leads += conv * 0.15 * rm; // most accepted invites never reply
+      // followers who engage turn into inbound leads
+      const inbound = ((s.fol + s.cfol) * engage() / 100) * 0.0006 * reach() * rm * dt;
+      s.hot += inbound; s.inb += inbound;
+      s.heat = Math.max(0, s.heat - 0.02 * dt);
+      if (s.pj.inbox) s.queue = Math.max(0, s.queue - 0.2 * dt);
+      if (s.queue > 0) s.trust -= s.queue * 0.00005 * dt;
       // resellers bring customers, faster in bigger markets; they drift away without partner managers or trust
       if (s.partners > 0) {
-        s.cust += s.partners * 0.01 * rm * (1 + 0.5 * s.phase) * dt;
-        const pcap = 8 * s.team.pm + 0.5 * s.team.agent;
-        s.partners -= s.partners * ((s.partners > pcap ? 0.01 : 0) + (s.trust < 30 ? 0.005 : 0)) * dt;
+        s.cust += s.partners * 0.01 * rm * (1 + 0.5 * s.phase) * (s.phealth / 100) * dt;
+        s.phealth -= 0.05 * dt * s.partners / (1 + 4 * s.team.pm + 0.5 * s.team.agent);
+        if (s.phealth < 40 || s.trust < 30) s.partners -= s.partners * 0.01 * dt;
       }
       const p = prod(), bp = botProd();
       ROLE_IDS.forEach((r) => {
@@ -876,7 +890,9 @@
     }
     function milestones() {
       const hit = (k, c) => { if (!s.flags[k] && c) { s.flags[k] = 1; say(k); } };
-      hit("start", true); hit("cust1", s.cust >= 1); hit("cust10", s.cust >= 10); hit("cust100", s.cust >= 100); hit("cust1000", s.cust >= 1000);
+      hit("start", true); hit("cust1", s.cust >= 1); hit("cust10", s.cust >= 10); hit("cust100", s.cust >= 100); hit("cust1000", s.cust >= 1000); hit("partner1", s.partners >= 1);
+      const flag = (k, c) => { if (c) s.flags[k] = 1; };
+      flag("opp1", s.opps >= 1); flag("stale1", s.stale >= 1); flag("pp", s.cust >= 3);
     }
 
     // ---- people situations ----
@@ -888,11 +904,16 @@
       burn: [3, () => s.staff.length >= 3 && s.morale < 45],
       fear: [4, () => s.staff.length >= 2 && s.fear >= 20],
       sprinklr: [1.5, () => s.cust >= 20 && s.staff.length >= 2],
+      viral: [1, () => s.fol >= 50],
+      rfp: [1, () => s.cust >= 10],
+      outage: [1, () => s.cust >= 15],
+      algo: [0.8, () => s.fol >= 100],
+      podcast: [0.8, () => s.trust >= 60 && s.fol >= 80],
     };
     function events(dt) {
       if (s.ev) {
         s.ev.ttl -= dt;
-        if (s.ev.k !== "sprinklr" && !byId(s.ev.id)) { s.ev = null; evKey = ""; }
+        if (!NOSTAFF.has(s.ev.k) && !byId(s.ev.id)) { s.ev = null; evKey = ""; }
         else if (s.ev.ttl <= 0) decide(-1);
         return;
       }
@@ -903,11 +924,14 @@
       let r = Math.random() * ok.reduce((a, k) => a + EV_W[k][0], 0), k = ok[ok.length - 1];
       for (const x of ok) { r -= EV_W[x][0]; if (r <= 0) { k = x; break; } }
       const pool = k === "slack" ? s.staff.filter((p) => p.r === "ae" || p.r === "bdr") : k === "fear" ? s.staff.filter((p) => p.r !== "spec") : s.staff;
-      openEv(k, k === "sprinklr" ? 0 : (pickOne(pool.length ? pool : s.staff) || {}).id);
+      openEv(k, NOSTAFF.has(k) ? 0 : (pickOne(pool.length ? pool : s.staff) || {}).id);
     }
     function evCost(e, k) {
       const p = byId(e.id);
-      if (k === "coach") return { h: 3 * speed() };
+      if (k === "coach" || k === "go") return { h: 3 * speed() };
+      if (k === "ride" || k === "adapt") return { h: 2 * speed() };
+      if (k === "answer") return { h: 4 * speed() };
+      if (k === "credit") return { c: Math.max(50, Math.round(revenue() * DAY * 2)) };
       if (k === "counter" && p) return { c: Math.round(sal(p) * DAY * 10) };
       if (k === "train") return { c: 3000 * (1 + s.round) };
       return {};
@@ -915,7 +939,7 @@
     function decide(i) {
       const e = s.ev; if (!e) return;
       const k = i < 0 ? EV_DEF[e.k] : EV_OPTS[e.k][i], p = byId(e.id), m = byId(e.id2), n = p ? p.n : "";
-      if (e.k !== "sprinklr" && !p) { s.ev = null; evKey = ""; return; }
+      if (!NOSTAFF.has(e.k) && !p) { s.ev = null; evKey = ""; return; }
       const x = evCost(e, k);
       if (i >= 0 && x.h && s.hours < x.h) return toast("noHours");
       if (i >= 0 && x.c && s.cash < x.c) return toast("noCash");
@@ -953,6 +977,16 @@
           break;
         case "sprinklr:discount": { const c = Math.max(2, Math.round(s.cust * 0.03)); s.cust += c; s.disc = Math.min(0.3, s.disc + 0.02); out("e_disc", { c }); break; }
         case "sprinklr:walk": out("e_walk"); break;
+        case "viral:ride": { const f = Math.round(50 + s.fol * 0.3); s.fol += f; s.heat += 2; out("e_viral", { f }); break; }
+        case "viral:skip": out("e_viralSkip"); break;
+        case "rfp:answer": if (roll(0.45 + (s.pj.cases ? 0.1 : 0))) { const c = Math.max(3, Math.round(s.cust * 0.04)); s.cust += c; out("e_rfpWin", { c }); } else { s.stale += 2; out("e_rfpLose"); } break;
+        case "rfp:pass": out("e_rfpPass"); break;
+        case "outage:credit": s.trust += 2; out("e_credit"); break;
+        case "outage:blame": s.trust -= 5; s.cust -= s.cust * 0.02; out("e_blame"); break;
+        case "algo:adapt": s.heat = 0; s.fol += Math.round(s.fol * 0.05); out("e_adapt"); break;
+        case "algo:more": s.heat += 3; out("e_more"); break;
+        case "podcast:go": s.fol += Math.round(30 + s.fol * 0.15); s.trust += 3; out("e_podcast"); break;
+        case "podcast:decline": out("e_decline"); break;
       }
       clampS(); render();
     }
@@ -966,10 +1000,35 @@
       say("away", { x: money(s.cash - before) });
     })();
 
+    // time away (after the catch-up) piles up a backlog your team and automations may not clear
+    (() => {
+      const awayH = Math.max(0, (Date.now() - (s.t || Date.now())) / 3600000);
+      if (awayH < 0.25 || s.cust < 1) return;
+      const gen = 1.2 * awayH * (1 + s.cust / 30 + (s.fol + s.cfol) / 2000);
+      const cap = awayH * (0.5 * s.team.assistant + 0.3 * s.team.support + 1 * s.team.agent + (s.pj.inbox ? 3 : 0));
+      const q = Math.round(clamp(gen - cap, 0, 300));
+      if (q >= 1) { s.queue = Math.min(400, s.queue + q); s.flags.queue = 1; say("queue", { n: q }); }
+    })();
+    // every post adds heat; past 3 it reads as spam: people unfollow and trust drops
+    function posted() {
+      s.heat += 1;
+      if (s.heat <= 3) return;
+      const u = Math.ceil(s.fol * 0.04 * (s.heat - 3)); s.fol = Math.max(0, s.fol - u); s.trust -= 2 * (s.heat - 3);
+      toast("spam", { u }); if (!s.flags.spam) { s.flags.spam = 1; say("spam"); }
+    }
+    function triage(k) {
+      if (s.queue < 1) return;
+      if (k === "answer") { const h = speed(); if (s.hours < h) return toast("noHours"); s.hours -= h; const n = Math.min(5, s.queue); s.queue -= n; s.hot += n * 0.2; s.trust += 0.5; toast("answer"); }
+      else { s.queue -= Math.min(20, s.queue); s.trust -= 2; toast("archive"); }
+      clampS(); render();
+    }
     // ---- founder actions ----
     function act(id) {
       const c = cost(id), cc = id === "tune" ? tuneCash() : 0;
-      if (id === "follow" && s.leads < 1) return toast("noLead");
+      if (id === "follow" && s.leads < 1 && s.hot < 1) return toast("noLead");
+      if (id === "deal" && s.opps < 1) return toast("noOpp");
+      if (id === "revive" && s.stale < 1) return toast("noStale");
+      if ((id === "pengage" || id === "pmanage") && s.partners < 1) return toast("noPartner");
       if (id === "pitch" && s.meet < 1) return toast("noMeet");
       if (id === "tune" && s.ai >= AI_MAX) return toast("tuneMax");
       if (s.hours < c) return toast("noHours");
@@ -977,20 +1036,25 @@
       s.hours -= c; s.cash -= cc;
       const rm = room();
       switch (id) {
-        case "call": s.stat.calls++; s.trust -= s.pj.script ? 0.35 : 0.7; if (roll((0.28 + (s.pj.script ? 0.06 : 0)) * rm + 0.03)) { s.meet += 1; toast("callYes"); } else toast("callNo"); break;
+        case "call": s.stat.calls++; s.trust -= s.pj.script ? 0.35 : 0.7; if (roll((0.04 + (s.pj.script ? 0.02 : 0)) * rm)) { s.leads += 1; toast("callYes"); } else toast("callNo"); break;
         case "email": s.trust -= 0.05; if (roll(replyP() * rm)) { s.leads += 1; toast("emailYes"); } else toast("emailNo"); break;
         case "link": s.conns += 1; toast("link"); break;
-        case "post": { const f = Math.round(8 + s.trust / 5); s.fol += f; s.trust += 2; toast("post", { f }); break; }
+        case "post": { const f = Math.round((8 + s.trust / 5) * reach()); s.fol += f; s.trust += 2; toast("post", { f }); posted(); break; }
         case "aipost":
           if (s.ai < 3) {
             const parts = slopParts(), pick = parts.find((q) => q[1] === 2) || parts.find((q) => q[1] === 1) || ["", 0], line = pick[0].replace(/\n/g, " ");
-            s.trust -= 4; s.fol += 2; toast("aiSlop", { x: line.length > 90 ? line.slice(0, 88) + "…" : line });
+            s.trust -= 4; s.fol += 2; posted(); toast("aiSlop", { x: line.length > 90 ? line.slice(0, 88) + "…" : line });
             if (!s.flags.slop && s.trust < 30) { s.flags.slop = 1; say("slop"); }
-          } else { const f = Math.round(6 + s.ai * 2); s.fol += f; s.trust += 1; toast("aiGood", { f }); }
+          } else { const f = Math.round((6 + s.ai * 2) * reach()); s.fol += f; s.trust += 1; toast("aiGood", { f }); posted(); }
           break;
         case "tune": s.ai += 1; toast(s.ai >= AI_MAX ? "tuneMax" : "tune", { n: s.ai }); if (s.ai === 3) say("ai3"); break;
-        case "follow": s.leads -= 1; if (roll(s.pj.crm ? 0.6 : 0.45)) { s.meet += 1; toast("followYes"); } else toast("followNo"); break;
-        case "pitch": s.meet -= 1; if (roll(closeP())) { s.cust += 1; toast("pitchYes"); } else toast("pitchNo"); break;
+        case "follow": { const warm = s.hot >= 1; if (warm) s.hot -= 1; else s.leads -= 1; if (roll(warm ? (s.pj.crm ? 0.55 : 0.45) : (s.pj.crm ? 0.15 : 0.1))) { s.meet += 1; toast("followYes"); } else toast("followNo"); break; }
+        case "pitch": s.meet -= 1; if (roll(0.6 + s.trust / 500)) { s.opps += 1; toast("pitchOpp"); } else { s.stale += 1; toast("pitchNo"); } break;
+        case "deal": if (roll(closeP())) { s.opps -= 1; s.cust += 1; toast("pitchYes"); } else if (roll(0.25)) { s.opps -= 1; s.stale += 1; toast("dealLost"); } else toast("dealSlip"); break;
+        case "revive": if (roll(s.pj.crm ? 0.2 : 0.15)) { s.stale -= 1; s.meet += 1; toast("reviveYes"); } else { if (roll(0.3)) s.stale -= 1; toast("reviveNo"); } break;
+        case "ppitch": if (roll(0.12 + s.trust / 400 + (s.pj.cases ? 0.05 : 0))) { s.partners += 1; s.phealth = Math.min(100, s.phealth + 10); toast("ppitchYes"); } else toast("ppitchNo"); break;
+        case "pengage": { s.phealth += 15; const l = Math.max(1, Math.round(s.partners * 0.5 * rm)); s.hot += l; toast("pengage", { l }); break; }
+        case "pmanage": s.phealth += 35; s.trust += 0.5; toast("pmanage"); break;
       }
       clampS(); milestones(); render();
     }
@@ -1048,6 +1112,7 @@
     pjEl.addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (b) project(b.dataset.p); });
     coEl.addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) company(b.dataset.c); });
     evEl.addEventListener("click", (e) => { const b = e.target.closest("[data-e]"); if (b) decide(+b.dataset.e); });
+    $g("gQueue").addEventListener("click", (e) => { const b = e.target.closest("[data-q]"); if (b) triage(b.dataset.q); });
     $g("gReset").addEventListener("click", () => { if (confirm(G().resetQ)) { s = fresh0(); desks.clear(); coKey = pjKey = evKey = officeKey = ""; logDirty = true; toastMsg = ""; milestones(); save(); render(); } });
     $("#gameStart").addEventListener("click", () => { goTo($("#play")); setTimeout(() => $('[data-a="call"]', actsEl).focus({ preventScroll: true }), reduce ? 0 : 700); });
     // firing from a desk takes two taps, so a stray tap on a phone doesn't cost anyone their job
@@ -1110,13 +1175,22 @@
       set("gTrust", Math.round(s.trust) + "%"); $g("gTrust").classList.toggle("bad", s.trust < 35);
       set("gMorale", Math.round(s.morale) + "%"); $g("gMorale").classList.toggle("bad", s.morale < 40);
       set("gDay", String(Math.floor(s.day / DAY) + 1));
-      const F = L.funnel, fun = [`${F.leads} ${big(Math.floor(s.leads))}`, `${F.meet} ${big(Math.floor(s.meet))}`, `${F.conns} ${big(Math.floor(s.conns))}`, `${F.fol} ${big(Math.floor(s.fol))}`];
+      const F = L.funnel, fun = [`${F.leads} ${big(Math.floor(s.leads))}`, `${F.hot} ${big(Math.floor(s.hot))}`, `${F.meet} ${big(Math.floor(s.meet))}`, `${F.opps} ${big(Math.floor(s.opps))}`, `${F.stale} ${big(Math.floor(s.stale))}`, `${F.conns} ${big(Math.floor(s.conns))}`];
       if (s.pj.partner || s.partners >= 1) fun.push(`${F.partners} ${big(Math.floor(s.partners))}`);
       fun.push(`${F.ai} ${s.ai}/${AI_MAX}`);
       if (s.fear >= 1 || s.pj.adv) fun.push(`${F.fear} ${Math.round(s.fear)}%`);
       if (s.legacy) fun.push(`${F.legacy} ×${1 + 0.5 * s.legacy}`);
       set("gFunnel", fun.join(" · "));
       set("gToast", toastMsg);
+      const hl = s.heat < 2 ? 0 : s.heat <= 3 ? 1 : 2;
+      set("gLi", fill(L.li, { y: big(Math.floor(s.fol)), c: big(Math.floor(s.cfol)), e: engage().toFixed(1), i: big(Math.floor(s.inb)), h: L.liHeat[hl] }));
+      $g("gLi").classList.toggle("bad", hl === 2);
+      const qEl2 = $g("gQueue"); qEl2.hidden = s.queue < 1;
+      if (s.queue >= 1) {
+        set("gQueueTxt", fill(L.queue.txt, { n: big(Math.ceil(s.queue)) }));
+        const qa = $('[data-q="answer"]', qEl2), qb = $('[data-q="archive"]', qEl2);
+        qa.textContent = fill(L.queue.answer, { x: hrs(speed()) }); qa.disabled = s.hours < speed(); qb.textContent = L.queue.archive;
+      }
       const q = s.quota, qEl = $g("gQuota");
       qEl.hidden = !q;
       if (q) {
@@ -1143,11 +1217,11 @@
       }
       $$("[data-a]", actsEl).forEach((b) => {
         const a = b.dataset.a, [name, desc] = L.acts[a];
-        const gone = a === "tune" && s.ai >= AI_MAX;
+        const gone = (a === "tune" && s.ai >= AI_MAX) || (a === "deal" && !s.flags.opp1) || (a === "revive" && !s.flags.stale1) || (PARTNER_ACTS.includes(a) && !s.flags.pp);
         b.hidden = gone; if (gone) return;
         const c = cost(a), cc = a === "tune" ? tuneCash() : 0;
         $("b", b).textContent = name; $("small", b).textContent = `${hrs(c)}${cc ? " · " + money(cc) : ""} · ${desc}`;
-        b.disabled = s.hours < c || s.cash < cc || (a === "follow" && s.leads < 1) || (a === "pitch" && s.meet < 1);
+        b.disabled = s.hours < c || s.cash < cc || (a === "follow" && s.leads < 1 && s.hot < 1) || (a === "pitch" && s.meet < 1) || (a === "deal" && s.opps < 1) || (a === "revive" && s.stale < 1) || ((a === "pengage" || a === "pmanage") && s.partners < 1);
         b.classList.toggle("warn", a === "aipost" && s.ai < 3);
       });
       // projects: they appear once their condition is met and vanish once bought
