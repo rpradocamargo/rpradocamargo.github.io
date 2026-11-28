@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202611272315">
+<link rel="stylesheet" href="style.css?v=202611272335">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Person","name":"Reinaldo Prado de Camargo","jobTitle":"Head of Strategic Alliances and GTM, Americas & Iberia","worksFor":{"@type":"Organization","name":"Konnect Insights"},"address":{"@type":"PostalAddress","addressLocality":"São Paulo","addressCountry":"BR"},"knowsLanguage":["en","es","pt"],"sameAs":["https://www.linkedin.com/in/rpradocamargo"]}
 </script>
@@ -34,15 +34,15 @@
   <a class="mark" href="#hello" data-go aria-label="Back to start"><span>RP</span><i>/</i></a>
   <nav class="index" aria-label="Sections">
     <a href="#slop" data-go data-i18n="n.slop">01 Slop</a>
-    <a href="#play" data-go data-i18n="n.play">02 Play</a>
-    <a href="#now" data-go data-i18n="n.now">03 Now</a>
-    <a href="#agent" data-go data-i18n="n.agent">04 Agent</a>
-    <a href="#records" data-go data-i18n="n.records">05 Records</a>
-    <a href="#path" data-go data-i18n="n.path">06 Path</a>
-    <a href="#brands" data-go data-i18n="n.brands">07 Brands</a>
-    <a href="#method" data-go data-i18n="n.method">08 Method</a>
-    <a href="#metrix" data-go data-i18n="n.metrix">09 Metrix One</a>
-    <a href="#offline" data-go data-i18n="n.offline">10 Offline</a>
+    <a href="#offline" data-go data-i18n="n.offline">02 Offline</a>
+    <a href="#play" data-go data-i18n="n.play">03 Play</a>
+    <a href="#now" data-go data-i18n="n.now">04 Now</a>
+    <a href="#agent" data-go data-i18n="n.agent">05 Agent</a>
+    <a href="#records" data-go data-i18n="n.records">06 Records</a>
+    <a href="#path" data-go data-i18n="n.path">07 Path</a>
+    <a href="#brands" data-go data-i18n="n.brands">08 Brands</a>
+    <a href="#method" data-go data-i18n="n.method">09 Method</a>
+    <a href="#metrix" data-go data-i18n="n.metrix">10 Metrix One</a>
     <a href="#contact" data-go data-i18n="n.contact">11 Contact</a>
   </nav>
   <div class="bar__right">
@@ -133,27 +133,75 @@
     </div>
   </section>
 
-  <!-- 02 PLAY -->
-  <section class="panel play" id="play" data-label="02 Play" data-i18n-label="n.play">
+  <!-- 02 OFFLINE -->
+  <section class="panel offline" id="offline" data-label="02 Offline" data-i18n-label="n.offline">
     <div class="grid-lines" aria-hidden="true"></div>
     <div class="col col--text">
       <p class="num">02</p>
-      <h2 data-i18n="play.h2">Slop Patrol. <span class="muted">Delete the AI slop before it gets posted.</span></h2>
-      <p class="lede" data-i18n="play.lede">LinkedIn posts are falling. Tap or click every piece of AI slop before it reaches the Publish line. Leave the real deals alone: those are your pipeline.</p>
-      <p class="play__best"><span data-i18n="play.best">Your best</span> <b id="gameBest">0</b></p>
-      <button class="btn btn--ink" type="button" id="gameStart" data-i18n="play.start">Start</button>
+      <h2 data-i18n="offline.h2">Offline, I write and produce music. <span class="muted">Berklee music production, 2012.</span></h2>
+      <p class="lede" data-i18n="offline.lede">Before sales, I ran a tech news portal and a digital studio that also made music and audio. The synth on the right is for you. Press the pads, or keys A to K.</p>
+      <dl class="edu">
+        <div><dt data-i18n="edu0">BBA, Business Administration</dt><dd>UFMT, 2012</dd></div>
+        <div><dt>Computing for Data Analysis</dt><dd>Johns Hopkins, online, 2012–2013</dd></div>
+        <div><dt>Introduction to Music Production</dt><dd>Berklee, online, 2012</dd></div>
+        <div><dt>Music Business Foundations</dt><dd>Coursera, 2016</dd></div>
+      </dl>
     </div>
-    <div class="win win--game" data-win style="--wx:0px;--wy:0px">
-      <div class="win__bar" data-drag><i></i><i></i><i></i><span>slop-patrol.exe · linkedin feed</span><em data-i18n="drag">drag me</em></div>
-      <div class="win__body"><canvas id="game" tabindex="0" aria-label="Slop Patrol game. Tap or click the AI slop phrases before they reach the Publish line." role="img"></canvas></div>
+    <div class="win win--synth" data-win style="--wx:0px;--wy:0px">
+      <div class="win__bar" data-drag><i></i><i></i><i></i><span>rp-synth · scope</span><em data-i18n="drag">drag me</em></div>
+      <div class="win__body synth">
+        <canvas id="scope" aria-hidden="true"></canvas>
+        <div class="pads" id="pads">
+          <button type="button" data-n="0"><kbd>A</kbd>C</button>
+          <button type="button" data-n="2"><kbd>S</kbd>D</button>
+          <button type="button" data-n="4"><kbd>D</kbd>E</button>
+          <button type="button" data-n="7"><kbd>F</kbd>G</button>
+          <button type="button" data-n="9"><kbd>G</kbd>A</button>
+          <button type="button" data-n="12"><kbd>H</kbd>C</button>
+          <button type="button" data-n="14"><kbd>J</kbd>D</button>
+          <button type="button" data-n="16"><kbd>K</kbd>E</button>
+        </div>
+        <button type="button" class="btn btn--small" id="chord" data-i18n="chord">Play a chord</button>
+      </div>
     </div>
   </section>
 
-  <!-- 03 NOW -->
-  <section class="panel now" id="now" data-label="03 Now" data-i18n-label="n.now">
+  <!-- 03 PLAY -->
+  <section class="panel play" id="play" data-label="03 Play" data-i18n-label="n.play">
     <div class="grid-lines" aria-hidden="true"></div>
     <div class="col col--text">
       <p class="num">03</p>
+      <h2 data-i18n="play.h2">Revenue Engine. <span class="muted">Build a go-to-market company from one phone call.</span></h2>
+      <p class="lede" data-i18n="play.lede">Start with a laptop, a phone and zero customers. Hire SDRs, account executives and partners, open new markets and grow revenue. It keeps running while you read the rest of the site, and your company is saved in this browser for next time.</p>
+      <button class="btn btn--ink" type="button" id="gameStart" data-i18n="play.start">Start selling</button>
+    </div>
+    <div class="win win--engine" data-win style="--wx:0px;--wy:0px">
+      <div class="win__bar" data-drag><i></i><i></i><i></i><span>revenue-engine.exe · autosave on</span><em data-i18n="drag">drag me</em></div>
+      <div class="win__body eng" id="eng">
+        <dl class="eng__stats">
+          <div><dt id="eCashL">cash</dt><dd id="eCash">US$0</dd></div>
+          <div><dt id="eRevL">revenue</dt><dd id="eRev">US$0/s</dd></div>
+          <div><dt id="eCustL">customers</dt><dd id="eCust">0</dd></div>
+          <div><dt id="eLeadsL">leads</dt><dd id="eLeads">0</dd></div>
+          <div><dt id="eTrustL">trust</dt><dd id="eTrust">100%</dd></div>
+        </dl>
+        <div class="eng__market"><span id="eMarket">Brazil</span><i><b id="eBar"></b></i><em id="ePct">0 / 2000</em></div>
+        <div class="eng__actions"><button class="btn btn--small btn--ink" type="button" id="eCall">Cold call (+1 lead)</button><button class="btn btn--small" type="button" id="ePitch" disabled>Pitch a lead</button></div>
+        <div class="eng__cols">
+          <section aria-labelledby="eTeamH"><h4 id="eTeamH">Team</h4><ul class="eng__list" id="eUnits"></ul></section>
+          <section aria-labelledby="eUpsH"><h4 id="eUpsH">Upgrades</h4><ul class="eng__list" id="eUps"></ul></section>
+        </div>
+        <ol class="eng__log" id="eLog" aria-live="polite"></ol>
+        <p class="eng__foot"><span id="eSaved">Saved in your browser</span><button type="button" id="eReset">Reset</button></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 NOW -->
+  <section class="panel now" id="now" data-label="04 Now" data-i18n-label="n.now">
+    <div class="grid-lines" aria-hidden="true"></div>
+    <div class="col col--text">
+      <p class="num">04</p>
       <h2 data-i18n="now.h2">Alliances and GTM at Konnect Insights. <span class="muted">Americas and Iberia, since January 2025.</span></h2>
       <p class="lede" data-i18n="now.lede">Konnect Insights is an AI customer experience platform. I pick the partners, build the joint go-to-market and make partner-sourced pipeline show up in the forecast.</p>
       <ol class="steps">
@@ -196,11 +244,11 @@
     </div>
   </section>
 
-  <!-- 04 AGENT -->
-  <section class="panel agent" id="agent" data-label="04 Agent" data-i18n-label="n.agent">
+  <!-- 05 AGENT -->
+  <section class="panel agent" id="agent" data-label="05 Agent" data-i18n-label="n.agent">
     <div class="grid-lines" aria-hidden="true"></div>
     <div class="col col--text">
-      <p class="num">04</p>
+      <p class="num">05</p>
       <h2 data-i18n="agent.h2">US$250K pipeline in 30 days. <span class="muted">An AI outreach agent, five channels.</span></h2>
       <p class="lede" data-i18n="agent.lede">For LATOKEN in Singapore I replaced manual, channel-by-channel prospecting with coordinated sequences across WhatsApp, Telegram, email, webchat and LinkedIn. More than US$250,000 in pipeline in the first month.</p>
       <p class="small" data-i18n="agent.small">The window on the right is a replay of how the sequences ran. Lead names are hidden.</p>
@@ -233,11 +281,11 @@
     </div>
   </section>
 
-  <!-- 05 RECORDS -->
-  <section class="panel records" id="records" data-label="05 Records" data-i18n-label="n.records">
+  <!-- 06 RECORDS -->
+  <section class="panel records" id="records" data-label="06 Records" data-i18n-label="n.records">
     <canvas class="terrain" id="terrain" aria-hidden="true"></canvas>
     <div class="records__head">
-      <p class="num">05</p>
+      <p class="num">06</p>
       <h2 data-i18n="records.h2">Records and wins. <span class="muted">Numbers from the deals themselves.</span></h2>
     </div>
     <ul class="board">
@@ -255,10 +303,10 @@
     </ul>
   </section>
 
-  <!-- 06 PATH -->
-  <section class="panel path" id="path" data-label="06 Path" data-i18n-label="n.path">
+  <!-- 07 PATH -->
+  <section class="panel path" id="path" data-label="07 Path" data-i18n-label="n.path">
     <div class="path__head">
-      <p class="num">06</p>
+      <p class="num">07</p>
       <h2 data-i18n="path.h2">Career path, 2006 to now. <span class="muted">Sixteen roles, from São Paulo to Prague, Hong Kong and Singapore.</span></h2>
     </div>
     <div class="timeline">
@@ -267,10 +315,10 @@
     </div>
   </section>
 
-  <!-- 07 BRANDS -->
-  <section class="panel brands" id="brands" data-label="07 Brands" data-i18n-label="n.brands">
+  <!-- 08 BRANDS -->
+  <section class="panel brands" id="brands" data-label="08 Brands" data-i18n-label="n.brands">
     <div class="brands__head">
-      <p class="num">07</p>
+      <p class="num">08</p>
       <h2 data-i18n="brands.h2">Companies I sold to, partnered with or opened. <span class="muted">Brazil, LATAM and beyond.</span></h2>
     </div>
     <ul class="wall" id="wall">
@@ -279,11 +327,11 @@
     <p class="small brands__note" data-i18n="brands.note">Names, not logos, because our lawyer asked nicely. Trademarks belong to their owners.</p>
   </section>
 
-  <!-- 08 METHOD -->
-  <section class="panel method" id="method" data-label="08 Method" data-i18n-label="n.method">
+  <!-- 09 METHOD -->
+  <section class="panel method" id="method" data-label="09 Method" data-i18n-label="n.method">
     <div class="grid-lines" aria-hidden="true"></div>
     <div class="method__head">
-      <p class="num">08</p>
+      <p class="num">09</p>
       <h2 data-i18n="method.h2">Partner-led growth with sales discipline. <span class="muted">Four parts, run every quarter.</span></h2>
       <p class="lede" data-i18n="method.lede">AI takes the repetitive prospecting, so people spend their time on deals and relationships.</p>
     </div>
@@ -300,11 +348,11 @@
     </svg>
   </section>
 
-  <!-- 09 METRIX -->
-  <section class="panel metrix" id="metrix" data-label="09 Metrix One" data-i18n-label="n.metrix">
+  <!-- 10 METRIX -->
+  <section class="panel metrix" id="metrix" data-label="10 Metrix One" data-i18n-label="n.metrix">
     <div class="grid-lines" aria-hidden="true"></div>
     <div class="col col--text">
-      <p class="num">09</p>
+      <p class="num">10</p>
       <h2 data-i18n="metrix.h2">Metrix One, founded 2015. <span class="muted">Market entry into Brazil and Latin America.</span></h2>
       <p class="lede" data-i18n="metrix.lede">International tech companies use Metrix One to enter and grow in the region: set up locally, find partners, speak to Brazilian buyers in their own terms.</p>
     </div>
@@ -343,39 +391,6 @@
     </div>
   </section>
 
-  <!-- 10 OFFLINE -->
-  <section class="panel offline" id="offline" data-label="10 Offline" data-i18n-label="n.offline">
-    <div class="grid-lines" aria-hidden="true"></div>
-    <div class="col col--text">
-      <p class="num">10</p>
-      <h2 data-i18n="offline.h2">Offline, I write and produce music. <span class="muted">Berklee music production, 2012.</span></h2>
-      <p class="lede" data-i18n="offline.lede">Before sales, I ran a tech news portal and a digital studio that also made music and audio. The synth on the right is for you. Press the pads, or keys A to K.</p>
-      <dl class="edu">
-        <div><dt data-i18n="edu0">BBA, Business Administration</dt><dd>UFMT, 2012</dd></div>
-        <div><dt>Computing for Data Analysis</dt><dd>Johns Hopkins, online, 2012–2013</dd></div>
-        <div><dt>Introduction to Music Production</dt><dd>Berklee, online, 2012</dd></div>
-        <div><dt>Music Business Foundations</dt><dd>Coursera, 2016</dd></div>
-      </dl>
-    </div>
-    <div class="win win--synth" data-win style="--wx:0px;--wy:0px">
-      <div class="win__bar" data-drag><i></i><i></i><i></i><span>rp-synth · scope</span><em data-i18n="drag">drag me</em></div>
-      <div class="win__body synth">
-        <canvas id="scope" aria-hidden="true"></canvas>
-        <div class="pads" id="pads">
-          <button type="button" data-n="0"><kbd>A</kbd>C</button>
-          <button type="button" data-n="2"><kbd>S</kbd>D</button>
-          <button type="button" data-n="4"><kbd>D</kbd>E</button>
-          <button type="button" data-n="7"><kbd>F</kbd>G</button>
-          <button type="button" data-n="9"><kbd>G</kbd>A</button>
-          <button type="button" data-n="12"><kbd>H</kbd>C</button>
-          <button type="button" data-n="14"><kbd>J</kbd>D</button>
-          <button type="button" data-n="16"><kbd>K</kbd>E</button>
-        </div>
-        <button type="button" class="btn btn--small" id="chord" data-i18n="chord">Play a chord</button>
-      </div>
-    </div>
-  </section>
-
   <!-- 11 CONTACT -->
   <section class="panel contact" id="contact" data-label="11 Contact" data-i18n-label="n.contact">
     <div class="grid-lines" aria-hidden="true"></div>
@@ -402,7 +417,7 @@
   <form class="term__in" id="termForm" autocomplete="off"><label for="termInput">$</label><input id="termInput" spellcheck="false" autocapitalize="off" data-i18n-attr="placeholder:term.ph" placeholder="type help"></form>
 </div>
 
-<script src="i18n.js?v=202611272315" defer></script>
-<script src="main.js?v=202611272315" defer></script>
+<script src="i18n.js?v=202611272335" defer></script>
+<script src="main.js?v=202611272335" defer></script>
 </body>
 </html>

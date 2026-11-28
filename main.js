@@ -540,12 +540,55 @@
 
   /* ---------------- AI slop generator ---------------- */
   // A post is a list of [text, kind] parts. kind: 0 plain, 1 slop, 2 "it's not X, it's Y".
+  // Built from templates and word pools, and it avoids reusing anything picked recently, so posts rarely repeat.
   const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+  const recentSlop = [];
+  function fresh(pool) {
+    let x = pickOne(pool);
+    for (let i = 0; i < 10 && recentSlop.includes(x); i++) x = pickOne(pool);
+    recentSlop.push(x); if (recentSlop.length > 80) recentSlop.shift();
+    return x;
+  }
   function slopParts() {
     const S = t("slop");
-    const nx = S.nx.slice().sort(() => Math.random() - 0.5);
-    return [[pickOne(S.open), 1], ["\n\n", 0], [nx[0], 2], ["\n\n", 0], [pickOne(S.buzz), 1], ["\n\n", 0], [pickOne(S.list), 0], ["\n\n", 0],
-      [nx[1], 2], ["\n\n", 0], [pickOne(S.close.slice(0, 3)), 1], ["\n", 0], [S.close[3], 1]];
+    const cap = (v) => v.charAt(0).toUpperCase() + v.slice(1);
+    const fix = (v) => S.fix.reduce((acc, [a, b]) => acc.split(a).join(b), " " + v).slice(1);
+    const fill = (str) => str.replace(/\{(\w+)\}/g, (m, k) => {
+      if (k === "n") return String(12 + Math.floor(Math.random() * 188));
+      const low = k.charAt(0).toLowerCase() + k.slice(1);
+      if (!S[low]) return m;
+      const v = fill(fresh(S[low]));
+      return k === low ? v : cap(v);
+    });
+    const line = (pool) => fix(fill(fresh(pool)));
+    const sprinkle = (v) => (Math.random() < 0.4 && !/\p{Extended_Pictographic}/u.test(v) ? v + " " + fresh(S.emoji) : v);
+    function list() {
+      const k = 3 + Math.floor(Math.random() * 3);
+      const items = S.lessons.slice().sort(() => Math.random() - 0.5).slice(0, k);
+      const arrows = Math.random() < 0.4;
+      return fill(fresh(S.lhead)).replace("{k}", k).replace(/\{k\}/g, k) + "\n" + items.map((x, i) => (arrows ? "→ " : `${i + 1}. `) + x).join("\n");
+    }
+    const make = {
+      open: () => [fresh(S.open), 1],
+      story: () => [fill(fresh(S.story)), 1],
+      nx: () => [sprinkle(line(S.nxT)), 2],
+      buzz: () => [line(S.buzzT), 1],
+      ann: () => [line(S.annT), 1],
+      list: () => [list(), 0],
+      close: () => [fresh(S.close), 1],
+      tags: () => [S.tags.slice().sort(() => Math.random() - 0.5).slice(0, 3 + Math.floor(Math.random() * 3)).join(" "), 1],
+    };
+    const shapes = [
+      ["open", "nx", "buzz", "list", "nx", "close", "tags"],
+      ["story", "buzz", "list", "close", "tags"],
+      ["open", "story", "nx", "buzz", "close", "tags"],
+      ["ann", "nx", "list", "buzz", "close", "tags"],
+      ["story", "nx", "nx", "list", "close", "tags"],
+      ["open", "buzz", "nx", "list", "close", "tags"],
+    ];
+    const shape = pickOne(shapes), out = [];
+    shape.forEach((p, i) => { if (i) out.push([p === "tags" ? "\n" : "\n\n", 0]); out.push(make[p]()); });
+    return out;
   }
   (() => {
     const out = $("#slopOut"), box = $("#slopBox"), gen = $("#slopGen"), hl = $("#slopHl");
@@ -583,174 +626,169 @@
     onLang.push(() => { if (made) generate(true); });
   })();
 
-  /* ---------------- game: Slop Patrol ----------------
-     LinkedIn phrases fall toward the Publish line. Tap the AI slop to delete it, leave the real deals alone. */
+  /* ---------------- game: Revenue Engine ----------------
+     An idle go-to-market company. Saved in localStorage, keeps earning while the page is open,
+     and catches up (up to 8 hours) when the visitor comes back. */
   (() => {
-    const c = $("#game"), ctx = c.getContext("2d"), isVis = watch(c), bestEl = $("#gameBest");
-    const H = 400, LINE = H - 40, CH = 32;
-    const INK = "#0F0F0D", PAPER = "#F1EFE8", ACC = "#FF4F1F", GREEN = "#1E8C55";
-    let W = 711, st = "ready", cards = [], fx = [], banner = null, score = 0, lives = 3, pipe = 0, spawnIn = 0, elapsed = 0, endAt = 0, shake = 0, newBest = false;
-    let best = +store.get("rp-slop-best") || 0;
-    const showBest = () => { bestEl.textContent = String(best); };
-    onLang.push(showBest);
-    let ac = null;
-    function beep(f, d = 0.07, type = "triangle", v = 0.05, f2) {
-      try {
-        ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-        if (ac.state === "suspended") ac.resume();
-        const t0 = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
-        o.type = type; o.frequency.setValueAtTime(f, t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
-        g.gain.setValueAtTime(v, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
-        o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + d + 0.02);
-      } catch {}
+    const KEY = "rp-engine-v1";
+    const TAM = [2000, 16000, 128000, 1536000, 50688000];
+    const UNITS = [
+      { id: "sdr", base: 15, show: () => true },
+      { id: "ae", base: 50, show: (s) => s.leadsTotal >= 8 },
+      { id: "mkt", base: 110, show: (s) => s.earned >= 40 },
+      { id: "cs", base: 600, show: (s) => s.cust >= 15 },
+      { id: "partner", base: 900, show: (s) => s.ups.partners },
+      { id: "ai", base: 12000, show: (s) => s.ups.ai },
+    ];
+    const phaseUp = (n) => (s) => { s.phase = n; say("p" + n); };
+    const ready = (n) => (s) => s.phase === n && s.cust >= TAM[n] * 0.4;
+    const UPS = [
+      { id: "icp", cost: 60, show: (s) => s.cust >= 1 },
+      { id: "slop", cost: 40, show: (s) => s.leadsTotal >= 25, buy: (s) => { s.leads += 400; s.leadsTotal += 400; s.trust *= 0.5; say("slop"); } },
+      { id: "unslop", cost: 1500, show: (s) => s.ups.slop, buy: (s) => { s.trust = 1.2; say("unslop"); } },
+      { id: "crm", cost: 250, show: (s) => s.units.ae >= 2 },
+      { id: "partners", cost: 1000, show: (s) => s.cust >= 10 },
+      { id: "jvp", cost: 6000, show: (s) => s.units.partner >= 1 },
+      { id: "latam", cost: 8000, show: ready(0), buy: phaseUp(1) },
+      { id: "enable", cost: 25000, show: (s) => s.units.partner >= 5 },
+      { id: "ai", cost: 30000, show: (s) => s.cust >= 100 },
+      { id: "upsell", cost: 40000, show: (s) => s.units.cs >= 3 },
+      { id: "review", cost: 60000, show: (s) => s.units.partner >= 10 },
+      { id: "whatsapp", cost: 120000, show: (s) => s.units.ai >= 1 },
+      { id: "amer", cost: 250000, show: ready(1), buy: phaseUp(2) },
+      { id: "global", cost: 5e6, show: ready(2), buy: phaseUp(3) },
+      { id: "mars", cost: 2e9, show: ready(3), buy: phaseUp(4) },
+      { id: "ipo", cost: 0, repeat: true, show: (s) => s.earned >= 5e9, buy: (s) => { const n = s.ipos + 1; Object.assign(s, fresh0(), { ipos: n }); say("ipo"); } },
+    ];
+    const fresh0 = () => ({ cash: 0, earned: 0, leads: 0, leadsTotal: 0, cust: 0, trust: 1, phase: 0, ipos: 0,
+      units: { sdr: 0, ae: 0, mkt: 0, cs: 0, partner: 0, ai: 0 }, ups: {}, flags: {}, log: [], t: Date.now() });
+    let s = fresh0();
+    let logDirty = true, upsKey = "";
+    try { const saved = JSON.parse(store.get(KEY) || "null"); if (saved && typeof saved === "object") s = Object.assign(fresh0(), saved, { units: Object.assign(fresh0().units, saved.units || {}) }); } catch {}
+
+    const E = () => t("eng");
+    function say(k, x) { s.log.push(x ? { k, x } : { k }); if (s.log.length > 30) s.log.shift(); logDirty = true; }
+    const cost = (u) => Math.ceil(u.base * Math.pow(1.15, s.units[u.id]));
+    const big = (n) => {
+      if (!isFinite(n)) return "∞";
+      if (Math.abs(n) < 1000) return Math.abs(n) < 10 && n % 1 ? n.toFixed(1) : String(Math.floor(n));
+      const u = ["K", "M", "B", "T", "Qa", "Qi"]; let i = -1, v = n;
+      while (Math.abs(v) >= 1000 && i < u.length - 1) { v /= 1000; i++; }
+      return v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0) + u[i];
+    };
+    const money = (n) => "US$" + big(n);
+    const rates = () => {
+      const u = s.units, up = s.ups;
+      return {
+        close: 0.15 * (up.icp ? 1.6 : 1) * (up.review ? 1.3 : 1) * s.trust,
+        aeCap: 0.5 * (up.crm ? 2 : 1),
+        partner: 0.06 * (up.jvp ? 2 : 1) * (up.enable ? 2 : 1) * (up.review ? 1.5 : 1),
+        leadGen: u.sdr * 0.6 + u.mkt * 3 + u.ai * 25 * (up.whatsapp ? 2 : 1),
+        arpc: 0.6 * (up.upsell ? 2 : 1) * (1 + 0.06 * u.cs) * (1 + 0.5 * s.ipos),
+        churn: 0.01 / 60 / (1 + 0.3 * u.cs),
+      };
+    };
+    function step(dt) {
+      const r = rates(), tam = TAM[s.phase], room = Math.max(0, 1 - s.cust / tam);
+      const gen = r.leadGen * room * dt;
+      s.leads += gen; s.leadsTotal += gen;
+      const proc = Math.min(s.leads, s.units.ae * r.aeCap * dt);
+      s.leads -= proc; s.cust += proc * r.close;
+      s.cust += s.units.partner * r.partner * room * dt;
+      s.cust = Math.min(tam, s.cust - s.cust * r.churn * dt);
+      const rev = s.cust * r.arpc * dt;
+      s.cash += rev; s.earned += rev;
     }
-    const cardFont = (px) => `500 ${px}px "Inter Tight", system-ui, sans-serif`;
-    function reset() { cards = []; fx = []; banner = null; score = 0; lives = 3; pipe = 0; spawnIn = 0.3; elapsed = 0; newBest = false; }
-    const fall = () => 34 + Math.min(80, elapsed * 1.5);
-    const every = () => Math.max(0.5, 1.45 - elapsed * 0.017);
-    function spawn() {
-      const good = Math.random() < 0.27;
-      const list = t(good ? "game.good" : "game.slop");
-      const text = pickOne(list);
-      let fs = 14; ctx.font = cardFont(fs);
-      while (fs > 10 && ctx.measureText(text).width + 28 > W - 24) { fs--; ctx.font = cardFont(fs); }
-      const w = Math.min(W - 24, ctx.measureText(text).width + 28);
-      let x = 12;
-      for (let k = 0; k < 8; k++) { x = 12 + Math.random() * Math.max(0, W - 24 - w); if (!cards.some((o) => o.y < CH * 1.8 && x < o.x + o.w + 8 && x + w + 8 > o.x)) break; }
-      cards.push({ x, y: -CH, w, text, fs, good, vy: fall() * (0.85 + Math.random() * 0.3) });
+    function milestones() {
+      const f = s.flags, hit = (k, cond) => { if (!f[k] && cond) { f[k] = 1; say(k); } };
+      hit("start", true);
+      hit("lead1", s.leadsTotal >= 1);
+      hit("cust1", s.cust >= 1); hit("cust10", s.cust >= 10); hit("cust100", s.cust >= 100); hit("cust1k", s.cust >= 1000);
+      hit("partner1", s.units.partner >= 1); hit("ai", s.units.ai >= 1);
+      if (!f["full" + s.phase] && s.cust >= TAM[s.phase] * 0.99) { f["full" + s.phase] = 1; say("full"); }
     }
-    function shred(k, color) {
-      for (let i = 0; i < 16; i++) fx.push({ kind: "bit", x: k.x + Math.random() * k.w, y: k.y + Math.random() * CH, vx: (Math.random() - 0.5) * 260, vy: (Math.random() - 0.8) * 260, life: 0.7, color });
-    }
-    const float = (text, x, y, color) => fx.push({ kind: "txt", text, x, y, vy: -36, life: 1, color });
-    function lose(msg) {
-      lives--; shake = 9; banner = { text: msg, life: 1.8 };
-      beep(170, 0.35, "sawtooth", 0.05, 70);
-      if (lives <= 0) over();
-    }
-    function over() {
-      st = "over"; endAt = performance.now(); c.style.touchAction = "";
-      if (score > best) { best = score; newBest = true; store.set("rp-slop-best", String(best)); showBest(); }
-    }
-    function start() { reset(); st = "playing"; c.style.touchAction = "none"; beep(520, 0.08, "triangle", 0.03, 880); }
-    function tap(px, py) {
-      c.focus({ preventScroll: true });
-      if (st === "ready" || (st === "over" && performance.now() - endAt > 500)) return start();
-      if (st === "paused") { st = "playing"; c.style.touchAction = "none"; return; }
-      if (st !== "playing") return;
-      let i = -1;
-      for (let j = cards.length - 1; j >= 0; j--) { const k = cards[j]; if (px >= k.x - 6 && px <= k.x + k.w + 6 && py >= k.y - 6 && py <= k.y + CH + 6) { i = j; break; } }
-      if (i < 0) return;
-      const k = cards.splice(i, 1)[0];
-      if (!k.good) { score++; shred(k, ACC); float("DELETED", k.x + k.w / 2, k.y + 8, ACC); beep(900, 0.08, "square", 0.025, 1400); }
-      else { shred(k, GREEN); lose(t("game.oops")); }
-    }
-    function update(dt) {
-      for (const p of fx) { p.life -= dt; p.x += (p.vx || 0) * dt; p.y += (p.vy || 0) * dt; if (p.kind === "bit") p.vy += 520 * dt; }
-      fx = fx.filter((p) => p.life > 0);
-      if (banner) { banner.life -= dt; if (banner.life <= 0) banner = null; }
-      shake = Math.max(0, shake - dt * 30);
-      if (st !== "playing") return;
-      elapsed += dt; spawnIn -= dt;
-      if (spawnIn <= 0) { spawn(); spawnIn = every(); }
-      for (const k of cards) k.y += k.vy * dt;
-      for (let j = cards.length - 1; j >= 0 && st === "playing"; j--) {
-        const k = cards[j];
-        if (k.y + CH < LINE) continue;
-        cards.splice(j, 1);
-        if (k.good) { pipe += 10000; float("+US$10K", k.x + k.w / 2, LINE - 8, GREEN); beep(660, 0.1, "triangle", 0.03, 990); }
-        else lose(t("game.posted").replace("{n}", String(120 + Math.floor(Math.random() * 880))));
+    // catch up after time away
+    (() => {
+      const away = Math.min(8 * 3600, Math.max(0, (Date.now() - (s.t || Date.now())) / 1000));
+      if (away < 30 || !(s.cust > 0 || s.units.sdr > 0)) return;
+      const before = s.cash;
+      for (let i = 0; i < away; i++) step(1);
+      say("away", money(s.cash - before));
+    })();
+
+    // ---- UI ----
+    const $e = (id) => document.getElementById(id);
+    const unitsEl = $e("eUnits"), upsEl = $e("eUps"), logEl = $e("eLog");
+    unitsEl.innerHTML = UNITS.map((u) => `<li data-u="${u.id}" hidden><div><b></b> <span class="eng__n"></span><small></small></div><button type="button"></button></li>`).join("");
+    UNITS.forEach((u) => {
+      $(`[data-u="${u.id}"] button`, unitsEl).addEventListener("click", () => {
+        const c = cost(u); if (s.cash < c) return;
+        s.cash -= c; s.units[u.id]++; milestones(); render();
+      });
+    });
+    upsEl.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-up]"); if (!b) return;
+      const u = UPS.find((x) => x.id === b.dataset.up); if (!u || s.cash < u.cost) return;
+      s.cash -= u.cost; if (!u.repeat) s.ups[u.id] = true; if (u.buy) u.buy(s);
+      upsKey = ""; milestones(); render(); save();
+    });
+    $e("eCall").addEventListener("click", () => { s.leads += 1; s.leadsTotal += 1; milestones(); render(); });
+    $e("ePitch").addEventListener("click", () => { if (s.leads < 1) return; s.leads -= 1; s.cust = Math.min(TAM[s.phase], s.cust + rates().close); milestones(); render(); });
+    $e("eReset").addEventListener("click", () => { if (confirm(E().resetQ)) { s = fresh0(); upsKey = ""; logDirty = true; milestones(); save(); render(); } });
+    $("#gameStart").addEventListener("click", () => { goTo($("#play")); setTimeout(() => $e("eCall").focus({ preventScroll: true }), reduce ? 0 : 700); });
+
+    function render() {
+      const L = E(), r = rates(), tam = TAM[s.phase];
+      $e("eCash").textContent = money(s.cash);
+      $e("eRev").textContent = money(s.cust * r.arpc) + "/s";
+      $e("eCust").textContent = big(Math.floor(s.cust));
+      $e("eLeads").textContent = big(Math.floor(s.leads));
+      $e("eTrust").textContent = Math.round(s.trust * 100) + "%";
+      $e("eTrust").classList.toggle("bad", s.trust < 1);
+      $e("eMarket").textContent = L.phases[s.phase] + (s.ipos ? ` · ${L.ipos} ${s.ipos}` : "");
+      const pct = Math.min(100, (s.cust / tam) * 100);
+      $e("eBar").style.width = pct + "%";
+      $e("ePct").textContent = `${big(Math.floor(s.cust))} / ${big(tam)}`;
+      $e("ePitch").disabled = s.leads < 1;
+      UNITS.forEach((u) => {
+        const li = $(`[data-u="${u.id}"]`, unitsEl), on = u.show(s) || s.units[u.id] > 0;
+        li.hidden = !on; if (!on) return;
+        const [name, desc] = L.units[u.id], c = cost(u), b = $("button", li);
+        $("b", li).textContent = name; $(".eng__n", li).textContent = "×" + s.units[u.id]; $("small", li).textContent = desc;
+        b.textContent = money(c); b.disabled = s.cash < c;
+      });
+      const vis = UPS.filter((u) => (u.repeat || !s.ups[u.id]) && u.show(s)).sort((a, b) => a.cost - b.cost);
+      const key = lang + vis.map((u) => u.id).join(",");
+      if (key !== upsKey) {
+        upsKey = key;
+        upsEl.innerHTML = vis.length ? vis.map((u) => `<li><div><b>${L.upg[u.id][0]}</b><small>${L.upg[u.id][1]}</small></div><button type="button" data-up="${u.id}">${u.cost ? money(u.cost) : "IPO"}</button></li>`).join("") : `<li class="eng__empty">${L.none}</li>`;
+      }
+      $$("button[data-up]", upsEl).forEach((b) => { const u = UPS.find((x) => x.id === b.dataset.up); b.disabled = s.cash < u.cost; });
+      if (logDirty) {
+        logDirty = false;
+        logEl.innerHTML = s.log.slice(-6).reverse().map((e) => `<li>${(L.log[e.k] || "").replace("{x}", e.x || "")}</li>`).join("");
       }
     }
-    function draw(now) {
-      const { w, h } = fitCanvas(c);
-      const s = h / H; W = w / s;
-      ctx.setTransform(s, 0, 0, s, 0, 0);
-      ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
-      ctx.save();
-      if (shake) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-      // feed grid drifting down
-      ctx.strokeStyle = "rgba(15,15,13,.07)"; ctx.lineWidth = 1; ctx.beginPath();
-      const off = (elapsed * 18) % 40;
-      for (let x = 0; x < W; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, LINE); }
-      for (let y = off - 40; y < LINE; y += 40) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
-      ctx.stroke();
-      // publish line
-      ctx.strokeStyle = ACC; ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(0, LINE); ctx.lineTo(W, LINE); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(255,79,31,.08)"; ctx.fillRect(0, LINE, W, H - LINE);
-      ctx.fillStyle = ACC; ctx.font = `500 10px "JetBrains Mono", monospace`; ctx.textAlign = "right";
-      ctx.fillText(`${t("game.publish")} ▸`, W - 12, LINE + 22); ctx.textAlign = "left";
-      // cards
-      for (const k of cards) {
-        ctx.fillStyle = "#fff"; ctx.fillRect(k.x, k.y, k.w, CH);
-        ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.strokeRect(k.x + 0.5, k.y + 0.5, k.w - 1, CH - 1);
-        ctx.fillStyle = INK; ctx.font = cardFont(k.fs); ctx.fillText(k.text, k.x + 14, k.y + CH / 2 + k.fs * 0.36);
-      }
-      // effects
-      for (const p of fx) {
-        if (p.kind === "bit") { ctx.strokeStyle = p.color; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03); ctx.stroke(); }
-        else { ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color; ctx.font = `600 11px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.fillText(p.text, p.x, p.y); ctx.textAlign = "left"; ctx.globalAlpha = 1; }
-      }
-      ctx.restore();
-      // HUD
-      ctx.fillStyle = "rgba(241,239,232,.9)"; ctx.fillRect(0, 0, W, 62);
-      ctx.fillStyle = INK; ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillText(t("game.score"), 16, 22);
-      ctx.font = `400 28px "Instrument Serif", Georgia, serif`; ctx.fillText(String(score), 16, 50);
-      ctx.textAlign = "right"; ctx.font = `500 11px "JetBrains Mono", monospace`;
-      ctx.fillText(`${t("game.best")} ${Math.max(best, score)}`, W - 16, 22);
-      ctx.fillStyle = GREEN; ctx.fillText(`PIPELINE US$${fmtNum(pipe / 1000)}K`, W - 16, 40);
-      ctx.textAlign = "left";
-      for (let i = 0; i < 3; i++) {
-        const x = W - 16 - (3 - i) * 16, y = 48;
-        ctx.strokeStyle = ACC; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, 10, 10);
-        if (i < lives) { ctx.fillStyle = ACC; ctx.fillRect(x + 2.5, y + 2.5, 5, 5); }
-      }
-      // banner
-      if (banner && st === "playing") {
-        ctx.globalAlpha = Math.min(1, banner.life * 2); ctx.fillStyle = INK; ctx.textAlign = "center";
-        ctx.font = `italic 400 ${Math.min(30, W / 13)}px "Instrument Serif", Georgia, serif`; ctx.fillText(banner.text, W / 2, H / 2);
-        ctx.textAlign = "left"; ctx.globalAlpha = 1;
-      }
-      // overlays
-      if (st !== "playing") {
-        const big = Math.min(44, W / 9);
-        ctx.fillStyle = "rgba(241,239,232,.88)"; ctx.fillRect(0, 0, W, H);
-        ctx.textAlign = "center"; ctx.fillStyle = INK;
-        if (st === "ready" || st === "paused") {
-          ctx.font = `400 ${big}px "Instrument Serif", Georgia, serif`; ctx.fillText(t(st === "ready" ? "game.start" : "game.paused"), W / 2, H / 2 - 6);
-          ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillStyle = ACC; ctx.fillText(st === "ready" ? t("game.keys") : t("game.resume").toUpperCase(), W / 2, H / 2 + 24);
-        } else {
-          ctx.font = `italic 400 ${Math.min(34, W / 11)}px "Instrument Serif", Georgia, serif`; ctx.fillText(t("game.over"), W / 2, H / 2 - 56);
-          ctx.font = `400 ${Math.min(72, W / 5)}px "Instrument Serif", Georgia, serif`; ctx.fillText(String(score), W / 2, H / 2 + 14);
-          ctx.font = `500 11px "JetBrains Mono", monospace`; ctx.fillText(t("game.deleted").toUpperCase(), W / 2, H / 2 + 36);
-          if (newBest) { ctx.fillStyle = ACC; ctx.fillText(`★ ${t("game.record").toUpperCase()}`, W / 2, H / 2 + 58); ctx.fillStyle = INK; }
-          ctx.fillText(t("game.retry").toUpperCase(), W / 2, H / 2 + 82);
-        }
-        ctx.textAlign = "left";
-      }
+    function labels() {
+      const L = E();
+      $e("eCall").textContent = L.call; $e("ePitch").textContent = L.pitch;
+      $e("eTeamH").textContent = L.team; $e("eUpsH").textContent = L.ups;
+      $e("eSaved").textContent = L.saved; $e("eReset").textContent = L.reset;
+      [["eCashL", "cash"], ["eRevL", "rev"], ["eCustL", "cust"], ["eLeadsL", "leads"], ["eTrustL", "trust"]].forEach(([id, k]) => { $e(id).textContent = L[k]; });
+      upsKey = ""; logDirty = true; render();
     }
+    function save() { s.t = Date.now(); store.set(KEY, JSON.stringify(s)); }
+    onLang.push(labels);
+    milestones();
     let last = performance.now();
-    function loop(now) {
-      const dt = Math.min(0.033, (now - last) / 1000); last = now;
-      if (isVis()) { update(dt); draw(now); }
-      requestAnimationFrame(loop);
-    }
-    requestAnimationFrame(loop);
-    const pause = () => { if (st === "playing") { st = "paused"; c.style.touchAction = ""; } };
-    c.addEventListener("leave", pause);
-    addEventListener("blur", pause);
-    c.addEventListener("pointerdown", (e) => {
-      if (e.button > 0) return; e.preventDefault();
-      const r = c.getBoundingClientRect();
-      tap((e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height));
-    });
-    $("#gameStart").addEventListener("click", () => { goTo($("#play")); c.focus({ preventScroll: true }); if (st !== "playing") start(); });
-    c.addEventListener("keydown", (e) => {
-      if (e.key !== " " && e.key !== "Enter") return;
-      e.preventDefault(); e.stopPropagation();
-      if (st === "paused") { st = "playing"; c.style.touchAction = "none"; } else if (st !== "playing" && (st === "ready" || performance.now() - endAt > 500)) start();
-    });
+    setInterval(() => {
+      const now = performance.now(); let dt = Math.min(8 * 3600, (now - last) / 1000); last = now;
+      while (dt > 1) { step(1); dt -= 1; }
+      step(dt); milestones(); render();
+    }, 200);
+    setInterval(save, 5000);
+    addEventListener("pagehide", save);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
   })();
 
   /* ---------------- terminal ---------------- */
