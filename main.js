@@ -160,7 +160,7 @@
   $(".skip").addEventListener("click", (e) => { e.preventDefault(); goTo($("#contact")); });
   // keep keyboard-focused elements in view (horizontal mode)
   track.addEventListener("focusin", (e) => {
-    if (V || !e.target.closest(".panel")) return;
+    if (V || !e.target.closest(".panel") || e.target.classList.contains("panel")) return; // a section focused by the nav is wider than the screen; don't re-scroll it
     const r = e.target.getBoundingClientRect();
     if (r.left < 0 || r.right > innerWidth) { stopGlide(); track.scrollLeft = track.scrollLeft + r.left - innerWidth * 0.2; cur = target = track.scrollLeft; }
   });
