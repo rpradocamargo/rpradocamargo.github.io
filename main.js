@@ -70,7 +70,8 @@
   onLang.push(renderTimeline);
 
   /* ---------------- scroll engine ----------------
-     Horizontal mode (desktop, tablets in landscape): the wheel moves #track sideways.
+     Horizontal mode (desktop, tablets in landscape): #track moves sideways and always rests on a stop,
+     so the screen never sits between two sections. Sections wider than the screen get inner stops.
      Vertical mode (phones, small or short screens): plain page scroll. Same query as the CSS. */
   const VQ = matchMedia("(max-width: 900px), (max-height: 620px)");
   let V = VQ.matches;
@@ -78,74 +79,128 @@
   const pos = () => (V ? window.scrollY : track.scrollLeft);
   const maxPos = () => (V ? document.documentElement.scrollHeight - innerHeight : track.scrollWidth - track.clientWidth);
   const panelPos = (p) => (V ? p.getBoundingClientRect().top + window.scrollY : p.offsetLeft);
-  let target = 0, cur = 0, raf = 0, animating = false;
-  function step() {
-    cur += (target - cur) * (reduce ? 1 : 0.11);
-    if (Math.abs(target - cur) < 0.4) cur = target;
+  let target = 0, cur = 0, raf = 0, animating = false, from = 0, t0 = 0;
+  const GLIDE = 620;
+  function step(now) {
+    if (!t0) t0 = now;
+    const k = reduce ? 1 : Math.min((now - t0) / GLIDE, 1);
+    cur = k === 1 ? target : from + (target - from) * (1 - Math.pow(1 - k, 4));
     track.scrollLeft = cur;
-    if (cur !== target) raf = requestAnimationFrame(step);
-    else { raf = 0; animating = false; }
+    if (k < 1) raf = requestAnimationFrame(step);
+    else { raf = 0; animating = false; onScroll(); }
   }
   function go(x) {
     if (V) { window.scrollTo({ top: clamp(x, 0, maxPos()), behavior: reduce ? "auto" : "smooth" }); return; }
     target = clamp(x, 0, maxPos());
-    if (!animating) cur = track.scrollLeft;
-    animating = true;
+    from = track.scrollLeft; t0 = 0; animating = true;
     if (!raf) raf = requestAnimationFrame(step);
   }
-  // horizontal: if a panel's app window would be cut at the right edge, stop where the whole window shows
+
+  /* stops: the start of every section, plus inner stops in the wide ones, lined up so a card cut at the
+     right edge is the first whole card on the next stop. The last one ends flush with the section. */
+  const CARDS = ".board li, .timeline__list li, .wall li, .station, .win";
+  function stopsOf(p) {
+    const L = p.offsetLeft, w = track.clientWidth, end = L + p.offsetWidth - w, list = [L];
+    if (end - L < 4) return list;
+    const pad = parseFloat(getComputedStyle(p).paddingLeft) || 0, off = track.scrollLeft;
+    const cards = $$(CARDS, p).map((c) => { const r = c.getBoundingClientRect(); return [r.left + off, r.right + off]; }).filter((c) => c[1] > c[0]);
+    let x = L;
+    while (end - x > 4) {
+      const cutCard = cards.filter((c) => c[1] > x + w - 4 && c[0] - pad > x + w * 0.3).sort((a, b) => a[0] - b[0])[0];
+      x = Math.min(end, cutCard ? cutCard[0] - pad : x + w * 0.85);
+      list.push(Math.round(x));
+    }
+    return list;
+  }
+  const stops = () => panels.flatMap(stopsOf);
+  const nearest = (list, x) => list.reduce((b, v) => (Math.abs(v - x) < Math.abs(b - x) ? v : b), list[0]);
+  function page(dir) {
+    const list = stops(), i = list.indexOf(nearest(list, animating ? target : track.scrollLeft));
+    const n = clamp(i + dir, 0, list.length - 1);
+    if (n !== i || Math.abs(list[n] - track.scrollLeft) > 2) go(list[n]);
+  }
+  // anything else that moves the track (touch, middle click, find in page) settles on the closest stop
+  let settleT = 0, touching = false, held = null;
+  function settle(wait = 130) {
+    clearTimeout(settleT);
+    settleT = setTimeout(() => {
+      if (V || animating || touching) return;
+      const list = stops(), moved = held === null ? 0 : track.scrollLeft - held;
+      let x = nearest(list, track.scrollLeft);
+      // a short swipe still turns the page
+      if (Math.abs(moved) > track.clientWidth * 0.1 && x === nearest(list, held)) x = list[clamp(list.indexOf(x) + Math.sign(moved), 0, list.length - 1)];
+      held = null;
+      if (Math.abs(x - track.scrollLeft) > 2) go(x);
+    }, wait);
+  }
+
+  // if a section's app window would be cut at the right edge, go to its last stop, where the whole window shows
   const goTo = (el) => {
-    let x = panelPos(el);
     const w = !V && $(".win--engine", el);
-    if (w) { const r = w.getBoundingClientRect(); x = clamp(r.right + track.scrollLeft - innerWidth + 40, x, el.offsetLeft + el.offsetWidth - innerWidth); }
-    go(x);
+    if (w) { const l = stopsOf(el), r = w.getBoundingClientRect().right + track.scrollLeft; go(r > l[0] + track.clientWidth ? l[l.length - 1] : l[0]); return; }
+    go(panelPos(el));
   };
   function stopGlide() { if (animating) { cancelAnimationFrame(raf); raf = 0; animating = false; } }
   function canScrollY(el, dy) {
     while (el && el !== track) {
       const cs = getComputedStyle(el);
-      if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+      // a section a few pixels too tall only hides its own bottom padding, so it doesn't hold the wheel
+      const slack = el.classList.contains("panel") ? 30 : 1;
+      if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + slack) {
         if ((dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) || (dy < 0 && el.scrollTop > 0)) return true;
       }
       el = el.parentElement;
     }
     return false;
   }
-  track.addEventListener("wheel", (e) => {
-    if (V || e.ctrlKey) return;
+  // one turn of the wheel = one stop. A trackpad swipe keeps sending smaller and smaller deltas; those are ignored.
+  let lockUntil = 0, lastWheel = 0, lastD = 0, sum = 0, engaged = null;
+  addEventListener("pointerdown", (e) => { engaged = e.target.closest ? e.target.closest(".win") : null; });
+  addEventListener("wheel", (e) => {
+    if (V || e.ctrlKey || (e.target.closest && e.target.closest("#term, dialog"))) return;
     const unit = e.deltaMode === 1 ? 36 : e.deltaMode === 2 ? innerWidth : 1;
     const horiz = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-    const d = (horiz ? e.deltaX : e.deltaY) * unit;
-    if (!horiz && canScrollY(e.target, e.deltaY)) return;
+    const d = (horiz ? e.deltaX : e.deltaY) * unit, a = Math.abs(d), now = performance.now();
+    const gap = now - lastWheel, prev = lastD;
+    lastWheel = now; lastD = a;
+    if (now < lockUntil) { e.preventDefault(); return; }
+    // an app window only takes the wheel after you click in it; the game then keeps it, so a match is never scrolled away
+    const win = e.target.closest && e.target.closest(".win"), using = win && win === engaged;
+    if (!horiz && (!win || using) && canScrollY(e.target, e.deltaY)) return;
     e.preventDefault();
-    // over the game window the wheel only scrolls its own columns, never the page sideways
-    if (e.target.closest && e.target.closest(".win--engine")) return;
-    go((animating ? target : track.scrollLeft) + d * (horiz ? 1 : 1.15));
+    if (using && win.classList.contains("win--engine")) return;
+    if (gap > 160) sum = 0;
+    else if (a <= prev * 1.3 && !(a >= 90 && a === prev) && !sum) return;
+    if (sum * d < 0) sum = 0;
+    sum += d;
+    if (Math.abs(sum) < 24) return;
+    const dir = sum > 0 ? 1 : -1;
+    sum = 0; engaged = null; lockUntil = now + (reduce ? 450 : GLIDE + 80);
+    page(dir);
   }, { passive: false });
-  track.addEventListener("scroll", () => { if (V) return; if (!animating) { cur = target = track.scrollLeft; } onScroll(); }, { passive: true });
+  track.addEventListener("scroll", () => { if (V) return; if (!animating) { cur = target = track.scrollLeft; settle(); } onScroll(); }, { passive: true });
   addEventListener("scroll", () => { if (V) onScroll(); }, { passive: true });
-  // touch / drag interrupts smoothing
-  track.addEventListener("pointerdown", stopGlide, { passive: true });
+  // a finger interrupts the glide; letting go settles it
+  track.addEventListener("touchstart", () => { held = animating ? target : track.scrollLeft; touching = true; stopGlide(); }, { passive: true });
+  ["touchend", "touchcancel"].forEach((n) => addEventListener(n, (e) => { if (!e.touches.length) { touching = false; settle(); } }, { passive: true }));
 
   addEventListener("keydown", (e) => {
-    if (V || !$("#term").hidden || e.defaultPrevented) return;
+    if (V || !$("#term").hidden || $("dialog[open]") || e.defaultPrevented) return;
     const t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
     if (t && t.getAttribute && t.getAttribute("role") === "tab" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
     if (e.key === " " && t && (t.tagName === "BUTTON" || t.tagName === "A")) return;
-    const page = track.clientWidth * 0.85;
-    const base = animating ? target : track.scrollLeft;
-    let x = null;
+    let dir = 0, x = null;
     switch (e.key) {
-      case "ArrowRight": case "ArrowDown": x = base + 120; break;
-      case "ArrowLeft": case "ArrowUp": x = base - 120; break;
-      case "PageDown": x = base + page; break;
-      case "PageUp": x = base - page; break;
-      case " ": x = base + (e.shiftKey ? -page : page); break;
+      case "ArrowRight": case "ArrowDown": case "PageDown": dir = 1; break;
+      case "ArrowLeft": case "ArrowUp": case "PageUp": dir = -1; break;
+      case " ": dir = e.shiftKey ? -1 : 1; break;
       case "Home": x = 0; break;
       case "End": x = maxPos(); break;
     }
-    if (x !== null) { e.preventDefault(); go(x); }
+    if (!dir && x === null) return;
+    e.preventDefault();
+    if (x !== null) go(x); else if (!(e.repeat && animating)) page(dir);
   });
 
   // in-page links
@@ -164,7 +219,9 @@
   track.addEventListener("focusin", (e) => {
     if (V || !e.target.closest(".panel") || e.target.classList.contains("panel")) return; // a section focused by the nav is wider than the screen; don't re-scroll it
     const r = e.target.getBoundingClientRect();
-    if (r.left < 0 || r.right > innerWidth) { stopGlide(); track.scrollLeft = track.scrollLeft + r.left - innerWidth * 0.2; cur = target = track.scrollLeft; }
+    if (r.left >= 0 && r.right <= innerWidth) return;
+    const l = r.left + track.scrollLeft, list = stopsOf(e.target.closest(".panel"));
+    go(list.find((x) => l >= x && l + r.width <= x + track.clientWidth) ?? nearest(list, l));
   });
 
   /* ---------------- scroll-driven UI ---------------- */
@@ -172,7 +229,7 @@
   const railFill = $("#railFill"), railLabel = $("#railLabel"), railHint = $("#railHint");
   const depthEls = $$("[data-depth]"), grids = $$(".grid-lines");
   const root = document.documentElement;
-  let lastLabel = "", active = panels[0];
+  let lastLabel = "", active = panels[0], resting = panels[0];
   function onScroll() {
     const x = pos(), m = maxPos() || 1, f = clamp(x / m, 0, 1);
     railFill.style.width = (f * 100).toFixed(2) + "%";
@@ -180,7 +237,8 @@
     const view = V ? innerHeight : innerWidth;
     const mid = x + view * (V ? 0.35 : 0.4);
     active = panels[0];
-    for (const p of panels) if (panelPos(p) <= mid) active = p;
+    for (const p of panels) if (p.offsetWidth && panelPos(p) <= mid) active = p;
+    if (!V && !animating) resting = active;
     const label = active.dataset.label + (x >= m - 4 ? "|end" : "");
     if (label !== lastLabel) {
       lastLabel = label;
@@ -199,7 +257,9 @@
       if (top < innerHeight && top > -g.parentElement.offsetHeight) g.style.backgroundPosition = `-1px ${(-top * 0.25).toFixed(1)}px`;
     }
   }
-  onLang.push(() => { lastLabel = ""; onScroll(); });
+  // phones skip 03 Offline, so the sections after it move up one number there
+  onLang.push(() => panels.forEach((p) => { p.dataset.mlabel = p.dataset.label.replace(/^\d+/, (n) => (+n > 3 ? String(n - 1).padStart(2, "0") : n)); }));
+  onLang.push(() => { lastLabel = ""; onScroll(); settle(0); });
   function setMode() {
     const keep = active;
     V = VQ.matches;
@@ -208,12 +268,15 @@
     grids.forEach((g) => { g.style.backgroundPosition = ""; });
     if (V) track.scrollLeft = 0; else window.scrollTo(0, 0);
     requestAnimationFrame(() => {
-      if (keep && keep !== panels[0]) { if (V) window.scrollTo(0, panelPos(keep)); else track.scrollLeft = cur = target = keep.offsetLeft; }
+      if (keep && keep !== panels[0] && keep.offsetWidth) { if (V) window.scrollTo(0, panelPos(keep)); else track.scrollLeft = cur = target = keep.offsetLeft; }
       lastLabel = ""; onScroll();
     });
   }
   if (VQ.addEventListener) VQ.addEventListener("change", setMode); else if (VQ.addListener) VQ.addListener(setMode);
-  addEventListener("resize", () => { if (!V) cur = target = clamp(track.scrollLeft, 0, maxPos()); onScroll(); });
+  addEventListener("resize", () => {
+    if (!V) { stopGlide(); track.scrollLeft = cur = target = nearest(stopsOf(resting), track.scrollLeft); }
+    onScroll();
+  });
   if (location.hash) {
     const el = document.getElementById(location.hash.slice(1));
     if (el && el.classList.contains("panel")) addEventListener("load", () => { if (V) window.scrollTo(0, panelPos(el)); else track.scrollLeft = cur = target = el.offsetLeft; onScroll(); });
@@ -574,7 +637,7 @@
     padsEl.addEventListener("pointerdown", (e) => { const b = e.target.closest("[data-i]"); if (b) play(+b.dataset.i); });
     padsEl.addEventListener("keydown", (e) => { const b = e.target.closest("[data-i]"); if (b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); play(+b.dataset.i); } });
     addEventListener("keydown", (e) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !$("#term").hidden) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !$("#term").hidden || $("dialog[open]")) return;
       const tg = e.target; if (tg && (tg.tagName === "INPUT" || tg.tagName === "SELECT" || tg.tagName === "TEXTAREA")) return;
       const i = keys.indexOf(e.key.toLowerCase()); if (i < 0 || !isVis()) return;
       play(i);
@@ -1299,21 +1362,27 @@
     const sections = { hello: "hello", now: "now", agent: "agent", slop: "slop", ai: "slop", records: "records", path: "path", brands: "brands", method: "method", metrix: "metrix", offline: "offline", music: "offline", play: "play", game: "play", contact: "contact" };
     const esc = (v) => v.replace(/[<>&]/g, (m) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m]));
     const cmds = {
-      help: () => print(t("term.helpHead") + "\n" + t("term.help").map(([c, d]) => `  <span class="c">${esc(c.padEnd(17))}</span>${d}`).join("\n")),
+      help: () => print(t("term.helpHead") + "\n" + t("term.help").filter(([c]) => !V || !/^(play|music)/.test(c)).map(([c, d]) => `  <span class="c">${esc(c.padEnd(17))}</span>${V ? d.replace("offline, ", "") : d}`).join("\n")),
       whoami: () => print(t("term.whoami")),
       now: () => print(t("term.now")),
       records: () => { const r = t("term.records"); print(["2×", "US$1.4M+", "B2W · AT&T", "US$250K", "US$12.13M"].map((k, i) => `<span class="g">${k}</span>  ${r[i]}`).join("\n")); },
       languages: () => print(t("term.languages")),
-      contact: () => print(`email     <a href="mailto:reinaldo.prado.br@gmail.com">reinaldo.prado.br@gmail.com</a>
+      contact: () => print(`message   <a href="#contact" data-mail-open>${t("term.mail")}</a>
 linkedin  <a href="https://www.linkedin.com/in/rpradocamargo" target="_blank" rel="noopener">linkedin.com/in/rpradocamargo</a>
-whatsapp  <a href="https://wa.me/5511954044446" target="_blank" rel="noopener">wa.me/5511954044446</a>`),
-      play: () => { $("#chord").click(); print("♪ Cmaj9", "d"); },
+whatsapp  <a href="https://wa.me/5511954044446" target="_blank" rel="noopener">wa.me/5511954044446</a>
+github    <a href="https://github.com/rpradocamargo" target="_blank" rel="noopener">github.com/rpradocamargo</a>
+youtube   <a href="https://www.youtube.com/@rpradocamargo" target="_blank" rel="noopener">youtube.com/@rpradocamargo</a>
+tiktok    <a href="https://www.tiktok.com/@rpradocamargo" target="_blank" rel="noopener">tiktok.com/@rpradocamargo</a>
+instagram <a href="https://www.instagram.com/rpradocamargo" target="_blank" rel="noopener">instagram.com/rpradocamargo</a>
+facebook  <a href="https://www.facebook.com/rpradocamargo" target="_blank" rel="noopener">facebook.com/rpradocamargo</a>
+spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" target="_blank" rel="noopener">Dezt</a>`),
+      play: () => { if (V) return print(t("term.unknown"), "d"); $("#chord").click(); print("♪ Cmaj9", "d"); },
       clear: () => { out.innerHTML = ""; },
       exit: () => close(),
       hire: () => print(t("term.hire")),
       sudo: (a) => { if (/hire/.test(a)) { print(t("term.sudoOk"), "g"); setTimeout(() => { close(); goTo($("#contact")); }, 600); } else print(t("term.sudoNo"), "d"); },
-      ls: () => print("slop/  play/  now/  agent/  records/  path/  brands/  method/  metrix/  offline/  contact/"),
-      goto: (a) => { const id = sections[(a || "").trim().toLowerCase()]; if (!id) return print(t("term.unknown"), "d"); close(); goTo($("#" + id)); },
+      ls: () => print("slop/  play/  now/  agent/  records/  path/  brands/  method/  metrix/  offline/  contact/".replace(V ? "offline/  " : "", "")),
+      goto: (a) => { const id = sections[(a || "").trim().toLowerCase()]; if (!id || !$("#" + id).offsetWidth) return print(t("term.unknown"), "d"); close(); goTo($("#" + id)); },
       slop: () => print(esc(slopParts().map((p) => p[0]).join("")), "d"),
       lang: (a) => { const l = (a || "").trim().toLowerCase().slice(0, 2); if (!LANGS.includes(l)) return print(t("term.langBad"), "d"); applyLang(l, true); print(t("term.lang"), "g"); },
       game: () => { print(t("term.game"), "g"); setTimeout(() => { close(); goTo($("#play")); setTimeout(() => $("#game").focus({ preventScroll: true }), reduce ? 0 : 700); }, 300); },
@@ -1330,7 +1399,7 @@ whatsapp  <a href="https://wa.me/5511954044446" target="_blank" rel="noopener">w
     $("#termDot").addEventListener("click", close);
     addEventListener("keydown", (e) => {
       const t = e.target;
-      if (e.key === "/" && term.hidden && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) { e.preventDefault(); open(); }
+      if (e.key === "/" && term.hidden && !$("dialog[open]") && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) { e.preventDefault(); open(); }
       else if (e.key === "Escape" && !term.hidden) close();
       else if (!term.hidden && e.key === "Tab") { e.preventDefault(); const f = [input, $("#termDot"), $("#termClose")]; f[(f.indexOf(document.activeElement) + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
     });
@@ -1345,6 +1414,73 @@ whatsapp  <a href="https://wa.me/5511954044446" target="_blank" rel="noopener">w
       print(`<span class="c">$</span> ${esc(v)}`);
       const [c0, ...rest] = v.split(/\s+/); const fn = Object.prototype.hasOwnProperty.call(cmds, c0.toLowerCase()) ? cmds[c0.toLowerCase()] : null;
       fn ? fn(rest.join(" ")) : print(t("term.notfound").replace("{x}", esc(c0)), "d");
+    });
+  })();
+  /* ---------------- contact form (POST /api/contact, sent by the Worker through Resend) ---------------- */
+  (() => {
+    const dlg = $("#mail"), form = $("#mailForm"), done = $("#mailDone"), send = $("#mailSend"), status = $("#mailStatus");
+    if (!dlg || !form || typeof dlg.showModal !== "function") return;
+    const f = { name: $("#mName"), email: $("#mEmail"), message: $("#mMsg") };
+    const err = { name: $("#mNameE"), email: $("#mEmailE"), message: $("#mMsgE") };
+    const topics = ["partner", "market", "advisory", "recruiter", "hi"];
+    const BUZZ = /\b(synerg\w*|sinergi\w*|leverag\w*|alavanc\w*|apalanc\w*|circle back|touch base|game[- ]changer|disrupt\w*|paradigm\w*|low[- ]hanging fruit|unlock\w*|seamless\w*|cutting[- ]edge|best[- ]in[- ]class|holistic\w*|hol[ií]stic\w*|revolutioni[sz]\w*|revolucion\w*|win[- ]win|quick call|deep[- ]dive|move the needle|thought leader\w*|10x|rockstar|ninja|delve\w*|empower\w*|robust\w*)\b/gi;
+    const EMAIL_RE = /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/i;
+    let opener = null, openedAt = 0, sending = false;
+    const topic = () => (form.querySelector("input[name=topic]:checked") || {}).value || "hi";
+    const buzz = () => Math.min(100, ((f.message.value.match(BUZZ) || []).length) * 25);
+    function paint() {
+      $("#mailReact").textContent = t("mail.react")[topics.indexOf(topic())];
+      const n = buzz(), lv = n === 0 ? 0 : n <= 50 ? 1 : n < 100 ? 2 : 3;
+      $("#mailMeter").textContent = t("mail.meter")[lv].replace("{n}", n);
+      $("#mailGauge").style.width = n + "%";
+    }
+    function setErr(k, msg) { err[k].textContent = msg || ""; f[k].setAttribute("aria-invalid", msg ? "true" : "false"); }
+    function check(k) {
+      const v = f[k].value.trim();
+      const msg = k === "name" ? (v ? "" : t("mail.eName")) : k === "email" ? (EMAIL_RE.test(v) ? "" : t("mail.eEmail")) : (v.length >= 20 ? "" : t("mail.eMsg"));
+      setErr(k, msg); return !msg;
+    }
+    function open(e) {
+      if (e) e.preventDefault();
+      opener = document.activeElement;
+      if (!$("#term").hidden) $("#termClose").click();
+      form.hidden = false; done.hidden = true; status.textContent = ""; status.classList.remove("is-err");
+      openedAt = Date.now(); paint(); dlg.showModal(); f.name.focus();
+    }
+    function close() { dlg.close(); }
+    dlg.addEventListener("close", () => { const o = opener && opener.isConnected && opener.offsetParent ? opener : $("#mailOpen"); o && o.focus({ preventScroll: true }); });
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+    document.addEventListener("click", (e) => { const a = e.target.closest && e.target.closest("[data-mail-open], #mailOpen"); if (a) open(e); const c = e.target.closest && e.target.closest("[data-mail-close]"); if (c) close(); });
+    form.addEventListener("change", paint);
+    f.message.addEventListener("input", paint);
+    Object.keys(f).forEach((k) => f[k].addEventListener("blur", () => { if (f[k].value.trim() || f[k].getAttribute("aria-invalid") === "true") check(k); }));
+    $("#mailAgain").addEventListener("click", () => { form.reset(); Object.keys(f).forEach((k) => setErr(k, "")); open(); });
+    onLang.push(() => { paint(); Object.keys(f).forEach((k) => { if (f[k].getAttribute("aria-invalid") === "true") check(k); }); });
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (sending) return;
+      const bad = Object.keys(f).filter((k) => !check(k));
+      if (bad.length) { f[bad[0]].focus(); return; }
+      sending = true; send.disabled = true; status.classList.remove("is-err"); status.textContent = t("mail.sending");
+      const email = f.email.value.trim();
+      try {
+        const res = await fetch("/api/contact", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: f.name.value.trim(), email, message: f.message.value.trim(), topic: topic(), lang, buzz: buzz(), website: $("#mWeb").value, elapsed: Date.now() - openedAt }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          $("#mailOkH").innerHTML = t("mail.okH");
+          $("#mailOkP").textContent = t("mail.okP").replace("{email}", email);
+          form.hidden = true; done.hidden = false; done.focus(); form.reset(); status.textContent = "";
+        } else if (data.error === "fields" && data.fields) {
+          Object.keys(data.fields).forEach((k) => f[k] && check(k)); status.textContent = "";
+        } else {
+          status.classList.add("is-err"); status.innerHTML = res.status === 429 ? t("mail.slow") : t("mail.fail");
+        }
+      } catch {
+        status.classList.add("is-err"); status.innerHTML = t("mail.fail");
+      } finally { sending = false; send.disabled = false; }
     });
   })();
   applyLang(lang, false);
