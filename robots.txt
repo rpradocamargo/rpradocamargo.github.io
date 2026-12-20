@@ -1,0 +1,8 @@
+# rpcamargo.com: open to search engines and AI assistants.
+# Summary for language models: https://rpcamargo.com/llms.txt
+
+User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+Allow: /
+
+Sitemap: https://rpcamargo.com/sitemap.xml
