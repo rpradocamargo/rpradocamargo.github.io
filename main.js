@@ -26,7 +26,6 @@
   const enHTML = {}, enAttr = {};
   $$("[data-i18n]").forEach((el) => { enHTML[el.dataset.i18n] ??= el.innerHTML; });
   $$("[data-i18n-attr]").forEach((el) => el.dataset.i18nAttr.split(";").forEach((pair) => { const [a, k] = pair.split(":"); enAttr[k] ??= el.getAttribute(a); }));
-  $$("[data-i18n-label]").forEach((el) => { enHTML[el.dataset.i18nLabel] ??= el.dataset.label; });
   const onLang = [];
   function applyLang(next, save) {
     lang = LANGS.includes(next) ? next : "en";
@@ -36,7 +35,6 @@
     document.documentElement.lang = lang === "pt" ? "pt-BR" : lang;
     $$("[data-i18n]").forEach((el) => { el.innerHTML = tr(el.dataset.i18n, enHTML[el.dataset.i18n]); });
     $$("[data-i18n-attr]").forEach((el) => el.dataset.i18nAttr.split(";").forEach((pair) => { const [a, k] = pair.split(":"); el.setAttribute(a, tr(k, enAttr[k])); }));
-    $$("[data-i18n-label]").forEach((el) => { el.dataset.label = tr(el.dataset.i18nLabel, enHTML[el.dataset.i18nLabel]); });
     const y = $("#year"); if (y) y.textContent = new Date().getFullYear();
     $$(".lang [data-lang]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.lang === lang ? "true" : "false"));
     onLang.forEach((fn) => fn());
@@ -65,7 +63,7 @@
   const tl = $("#timeline");
   const renderTimeline = () => {
     const txt = t("roles");
-    tl.innerHTML = roles.map(([y, co, ro, now], i) => `<li><div class="tl__card${now ? " is-now" : ""}">${now ? `<span class="tl__badge">● ${t("tl.now")}</span>` : ""}<p class="tl__co">${co}</p><p class="tl__ro">${ro}</p><p class="tl__tx">${txt[i][0]}</p><p class="tl__pl">${txt[i][1]}</p></div><i class="tl__stem"></i><i class="tl__node${now ? " now" : ""}"></i><span class="tl__yr">${now ? `${y} → ${t("tl.now")}` : y}</span></li>`).join("");
+    tl.innerHTML = roles.map(([y, co, ro, now], i) => `<li><span class="tl__yr">${y}</span><i class="tl__node"></i><div class="tl__card">${now ? `<span class="tl__badge">${t("tl.now")}</span>` : ""}<p class="tl__co">${co}</p><p class="tl__ro">${ro}</p><p class="tl__tx">${txt[i][0]}</p><p class="tl__pl">${txt[i][1]}</p></div></li>`).join("");
   };
   onLang.push(renderTimeline);
 
@@ -80,7 +78,7 @@
   const maxPos = () => (V ? document.documentElement.scrollHeight - innerHeight : track.scrollWidth - track.clientWidth);
   const panelPos = (p) => (V ? p.getBoundingClientRect().top + window.scrollY : p.offsetLeft);
   let target = 0, cur = 0, raf = 0, animating = false, from = 0, t0 = 0;
-  const GLIDE = 620;
+  const GLIDE = 700;
   function step(now) {
     if (!t0) t0 = now;
     const k = reduce ? 1 : Math.min((now - t0) / GLIDE, 1);
@@ -98,7 +96,7 @@
 
   /* stops: the start of every section, plus inner stops in the wide ones, lined up so a card cut at the
      right edge is the first whole card on the next stop. The last one ends flush with the section. */
-  const CARDS = ".board li, .timeline__list li, .wall li, .station, .win";
+  const CARDS = ".board li, .timeline__list li, .win";
   function stopsOf(p) {
     const L = p.offsetLeft, w = track.clientWidth, end = L + p.offsetWidth - w, list = [L];
     if (end - L < 4) return list;
@@ -203,17 +201,6 @@
     if (x !== null) go(x); else if (!(e.repeat && animating)) page(dir);
   });
 
-  // in-page links
-  $$("[data-go]").forEach((a) => a.addEventListener("click", (e) => {
-    const id = a.getAttribute("href").slice(1);
-    const el = document.getElementById(id);
-    if (!el) return;
-    e.preventDefault();
-    goTo(el);
-    history.replaceState(null, "", "#" + id);
-    el.setAttribute("tabindex", "-1");
-    setTimeout(() => el.focus({ preventScroll: true }), reduce ? 0 : 700);
-  }));
   $(".skip").addEventListener("click", (e) => { e.preventDefault(); goTo($("#contact")); });
   // keep keyboard-focused elements in view (horizontal mode)
   track.addEventListener("focusin", (e) => {
@@ -224,81 +211,225 @@
     go(list.find((x) => l >= x && l + r.width <= x + track.clientWidth) ?? nearest(list, l));
   });
 
-  /* ---------------- scroll-driven UI ---------------- */
-  const navLinks = $$(".index a");
-  const railFill = $("#railFill"), railLabel = $("#railLabel"), railHint = $("#railHint");
-  const depthEls = $$("[data-depth]"), grids = $$(".grid-lines");
+  /* ---------------- scroll-driven UI ----------------
+     The strip at the bottom has one clip per section, as wide as the section is, so the frame that slides
+     over it shows exactly which part of the site is on screen. Click a clip to go there, drag to scrub. */
+  const bar = $("#bar"), rail = $("#rail"), railView = $("#railView"), clips = $$("#rail a"), themeMeta = $('meta[name="theme-color"]');
+  const timeline = $(".timeline"), tlItems = () => $$("li", tl);
   const root = document.documentElement;
-  let lastLabel = "", active = panels[0], resting = panels[0];
+  // text and windows travel at slightly different speeds while a section slides in
+  const layers = panels.map((p) => [...$$(".col--text", p).map((el) => [el, 0.05]), ...$$(".win, .net", p).map((el) => [el, 0.13])]);
+  let active = null, resting = panels[0], restX = 0, landing = null, barPanel = null;
+  function setActive(p) {
+    if (p === active) return;
+    active = p;
+    panels.forEach((x) => x.classList.toggle("is-on", x === p || (V && x.classList.contains("is-on"))));
+    $$('#rail a, #menuList a').forEach((a) => { if (a.getAttribute("href") === "#" + p.id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+  }
+  function setBar(p) {
+    if (p === barPanel) return;
+    barPanel = p;
+    bar.dataset.tone = p.dataset.tone;
+    const g = getComputedStyle(p).backgroundColor;
+    bar.style.setProperty("--ground", g);
+    themeMeta.content = g;
+  }
+  const barParts = [$(".mark", bar), $(".lang", bar), $("#termOpen"), $("[data-mail-open]", bar)];
+  let barX = [];
+  const placeBar = () => { barX = barParts.map((el) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; }); };
+  const setPart = (el, p) => {
+    if (el.on === p) return;
+    el.on = p;
+    if (!p) { delete el.dataset.tone; el.style.removeProperty("--ground"); return; }
+    el.dataset.tone = p.dataset.tone; el.style.setProperty("--ground", getComputedStyle(p).backgroundColor);
+  };
+  const solidBar = () => { if (barPanel) bar.classList.toggle("is-solid", !V && barPanel.scrollTop > 4); };
+  panels.forEach((p) => p.addEventListener("scroll", solidBar, { passive: true }));
   function onScroll() {
-    const x = pos(), m = maxPos() || 1, f = clamp(x / m, 0, 1);
-    railFill.style.width = (f * 100).toFixed(2) + "%";
-    root.style.setProperty("--prog", f.toFixed(4));
-    const view = V ? innerHeight : innerWidth;
-    const mid = x + view * (V ? 0.35 : 0.4);
-    active = panels[0];
-    for (const p of panels) if (p.offsetWidth && panelPos(p) <= mid) active = p;
-    if (!V && !animating) resting = active;
-    const label = active.dataset.label + (x >= m - 4 ? "|end" : "");
-    if (label !== lastLabel) {
-      lastLabel = label;
-      railLabel.textContent = active.dataset.label;
-      navLinks.forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + active.id ? "true" : "false"));
-      railHint.innerHTML = x >= m - 4 ? t("rail.end") : coarse ? t("rail.swipe") : t("rail.scroll");
+    const x = pos(), m = maxPos() || 1, view = V ? innerHeight : innerWidth;
+    const at = (y) => { let r = panels[0]; for (const p of panels) if (p.offsetWidth && panelPos(p) <= y) r = p; return r; };
+    setActive(at(x + view * (V ? 0.6 : 0.4)));
+    if (V && active) active.classList.add("is-on");
+    setBar(at(x + (V ? bar.offsetHeight / 2 : view * 0.5)));
+    barParts.forEach((el, i) => setPart(el, V ? null : at(x + barX[i])));
+    solidBar();
+    if (!V && !animating) { resting = active; restX = x - active.offsetLeft; }
+    if (V) root.style.setProperty("--prog", clamp(x / m, 0, 1).toFixed(4));
+    else {
+      const a = railAt(x, 0) - 4, b = railAt(x + view, 1) + 4;
+      railView.style.width = (b - a).toFixed(1) + "px";
+      railView.style.transform = `translateX(${a.toFixed(1)}px)`;
+    }
+    // career line: fills up to the middle of the screen
+    if (timeline.offsetWidth) {
+      const r = timeline.getBoundingClientRect(), head = V ? innerHeight * 0.6 : innerWidth * 0.5, f = V ? (head - r.top) / r.height : (head - r.left) / r.width;
+      timeline.style.setProperty("--tp", clamp(f, 0, 1).toFixed(4));
+      tlItems().forEach((li) => { const b = li.getBoundingClientRect(); li.classList.toggle("past", (V ? b.top + 16 : b.left) <= head); });
     }
     if (reduce) return;
-    for (const el of depthEls) {
-      const p = el.closest(".panel");
-      const d = parseFloat(el.dataset.depth);
-      el.style.translate = V ? `0 ${(p.getBoundingClientRect().top * d * -1.2).toFixed(1)}px` : `${((p.offsetLeft - x) * d).toFixed(1)}px 0`;
-    }
-    if (V) for (const g of grids) {
-      const top = g.parentElement.getBoundingClientRect().top;
-      if (top < innerHeight && top > -g.parentElement.offsetHeight) g.style.backgroundPosition = `-1px ${(-top * 0.25).toFixed(1)}px`;
-    }
+    panels.forEach((p, i) => {
+      const d = V || p.offsetWidth > innerWidth + 4 ? 0 : p.offsetLeft - x;
+      for (const [el, k] of layers[i]) el.style.translate = d && Math.abs(d) < view ? `${(d * k).toFixed(1)}px 0` : "";
+    });
   }
-  // phones skip 03 Offline, so the sections after it move up one number there
-  onLang.push(() => panels.forEach((p) => { p.dataset.mlabel = p.dataset.label.replace(/^\d+/, (n) => (+n > 3 ? String(n - 1).padStart(2, "0") : n)); }));
-  onLang.push(() => { lastLabel = ""; onScroll(); settle(0); });
+  // sections change size when the web font arrives or the language changes: stay on the same spot of the same section
+  function anchor() {
+    if (V) { if (landing) window.scrollTo(0, panelPos(landing)); return; }
+    if (landing) stopGlide(); // nobody has touched the page yet: the section in the link wins
+    else if (animating || touching) { settle(GLIDE + 100); return; }
+    const to = clamp(landing ? landing.offsetLeft : resting.offsetLeft + restX, 0, maxPos());
+    if (Math.abs(to - track.scrollLeft) > 1) track.scrollLeft = cur = target = to;
+  }
+  ["wheel", "touchstart", "pointerdown", "keydown", "click"].forEach((e) => addEventListener(e, () => { landing = null; }, { passive: true, capture: true }));
+  // where a point of the site falls on the strip, and back
+  let cuts = [];
+  function sizeClips() {
+    placeBar();
+    clips.forEach((a) => { a.style.flexGrow = $(a.getAttribute("href")).offsetWidth; });
+    cuts = clips.map((a) => { const p = $(a.getAttribute("href")); return [p.offsetLeft, p.offsetLeft + p.offsetWidth, a.offsetLeft, a.offsetLeft + a.offsetWidth]; });
+  }
+  const railAt = (x, end) => { const c = cuts.find((q) => (end ? x <= q[1] + 0.5 : x < q[1] - 0.5)) || cuts[cuts.length - 1]; return c ? c[2] + clamp((x - c[0]) / (c[1] - c[0]), 0, 1) * (c[3] - c[2]) : 0; };
+  const siteAt = (x) => { const c = cuts.find((q) => x <= q[3]) || cuts[cuts.length - 1]; return c[0] + clamp((x - c[2]) / (c[3] - c[2]), 0, 1) * (c[1] - c[0]); };
+  // cards in the wide sections keep their width, so letters can open without pushing the page
+  function lockBoard() {
+    const li = $$(".board li"); li.forEach((x) => { x.style.width = ""; });
+    if (!V) li.map((x) => x.offsetWidth).forEach((w, i) => { li[i].style.width = w + "px"; });
+  }
+  onLang.push(() => { lockBoard(); if (!V) sizeClips(); anchor(); onScroll(); settle(0); });
+
+  // drag the strip to scrub through the site
+  (() => {
+    let s = null, moved = false;
+    const toX = (cx) => { const r = rail.getBoundingClientRect(); return clamp(siteAt(cx - r.left) - innerWidth / 2, 0, maxPos()); };
+    rail.addEventListener("pointerdown", (e) => { if (e.button) return; s = e.clientX; moved = false; });
+    addEventListener("pointermove", (e) => {
+      if (s === null) return;
+      if (!moved && Math.abs(e.clientX - s) < 5) return;
+      if (!moved) { moved = true; touching = true; stopGlide(); rail.classList.add("scrub"); }
+      track.scrollLeft = toX(e.clientX);
+    });
+    const end = () => { if (s === null) return; s = null; if (moved) { touching = false; held = null; rail.classList.remove("scrub"); settle(0); } };
+    addEventListener("pointerup", end); addEventListener("pointercancel", end);
+    rail.addEventListener("click", (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+    rail.addEventListener("dragstart", (e) => e.preventDefault());
+  })();
+
+  /* ---------------- menu (phones): the same strip, turned on its side ---------------- */
+  (() => {
+    const menu = $("#menu"), list = $("#menuList"), opener = $("#menuOpen");
+    clips.forEach((a, i) => { const c = a.cloneNode(true); c.style.setProperty("--i", i); c.removeAttribute("style"); c.style.setProperty("--i", i); list.append(c); });
+    opener.addEventListener("click", () => { menu.showModal(); });
+    $("#menuClose").addEventListener("click", () => menu.close());
+    list.addEventListener("click", (e) => { if (e.target.closest("a")) menu.close(); }, true);
+  })();
+
+  // in-page links
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("[data-go]");
+    if (!a || e.defaultPrevented) return;
+    const id = a.getAttribute("href").slice(1), el = document.getElementById(id);
+    if (!el) return;
+    e.preventDefault();
+    goTo(el);
+    history.replaceState(null, "", "#" + id);
+    el.setAttribute("tabindex", "-1");
+    setTimeout(() => el.focus({ preventScroll: true }), reduce ? 0 : 700);
+  });
+
   function setMode() {
     const keep = active;
     V = VQ.matches;
     stopGlide();
-    depthEls.forEach((el) => { el.style.translate = ""; });
-    grids.forEach((g) => { g.style.backgroundPosition = ""; });
+    panels.forEach((p, i) => { p.classList.remove("is-on"); layers[i].forEach(([el]) => { el.style.translate = ""; }); });
+    active = barPanel = null;
     if (V) track.scrollLeft = 0; else window.scrollTo(0, 0);
     requestAnimationFrame(() => {
+      setLines(); lockBoard(); if (!V) sizeClips();
       if (keep && keep !== panels[0] && keep.offsetWidth) { if (V) window.scrollTo(0, panelPos(keep)); else track.scrollLeft = cur = target = keep.offsetLeft; }
-      lastLabel = ""; onScroll();
+      onScroll();
     });
   }
   if (VQ.addEventListener) VQ.addEventListener("change", setMode); else if (VQ.addListener) VQ.addListener(setMode);
+  let resizeT = 0;
   addEventListener("resize", () => {
-    if (!V) { stopGlide(); track.scrollLeft = cur = target = nearest(stopsOf(resting), track.scrollLeft); }
+    if (!V) { stopGlide(); sizeClips(); track.scrollLeft = cur = target = nearest(stopsOf(resting), track.scrollLeft); }
     onScroll();
+    clearTimeout(resizeT); resizeT = setTimeout(() => { setLines(); lockBoard(); if (!V) sizeClips(); anchor(); onScroll(); }, 160);
   });
   if (location.hash) {
     const el = document.getElementById(location.hash.slice(1));
-    if (el && el.classList.contains("panel")) addEventListener("load", () => { if (V) window.scrollTo(0, panelPos(el)); else track.scrollLeft = cur = target = el.offsetLeft; onScroll(); });
+    if (el && el.classList.contains("panel")) addEventListener("load", () => { landing = el; if (V) window.scrollTo(0, panelPos(el)); else track.scrollLeft = cur = target = el.offsetLeft; onScroll(); });
   }
 
-  /* ---------------- clock ---------------- */
-  const clock = $("#clock");
-  const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  const tick = () => { clock.textContent = fmt.format(new Date()); };
-  tick(); setInterval(tick, 1000);
-
-  /* ---------------- crosshair ---------------- */
-  if (!coarse) {
-    const cross = $(".cross"), read = $("#crossRead");
-    addEventListener("pointermove", (e) => {
-      cross.classList.add("on");
-      cross.style.setProperty("--cx", e.clientX + "px");
-      cross.style.setProperty("--cy", e.clientY + "px");
-      read.textContent = `x ${String(Math.round((V ? 0 : track.scrollLeft) + e.clientX)).padStart(5, "0")}  y ${String(Math.round((V ? window.scrollY : 0) + e.clientY)).padStart(5, "0")}`;
-    }, { passive: true });
-    document.documentElement.addEventListener("pointerleave", () => cross.classList.remove("on"));
+  /* ---------------- headings that open ----------------
+     Lines are broken once, at full width, so a heading can widen without its words jumping between lines. */
+  const esc = (v) => v.replace(/[<>&]/g, (m) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m]));
+  function setLines() {
+    $$(".panel h2").forEach((h) => {
+      if (!h.offsetWidth) return;
+      const words = h.textContent.trim().split(/\s+/);
+      h.classList.add("measure"); h.style.minWidth = "";
+      h.textContent = words.join(" ");
+      const range = document.createRange(), node = h.firstChild, lines = [];
+      let i = 0, top = null;
+      for (const w of words) {
+        range.setStart(node, i); range.setEnd(node, i + w.length); i += w.length + 1;
+        const y = range.getClientRects()[0].top;
+        if (top === null || Math.abs(y - top) > 4) { lines.push([]); top = y; }
+        lines[lines.length - 1].push(w);
+      }
+      h.innerHTML = lines.map((l) => `<span class="ln">${esc(l.join(" "))}</span>`).join(" ");
+      const full = h.offsetWidth;
+      if (!V && h.closest(".records")) h.style.minWidth = full + "px"; // this heading sits in the row with the numbers
+      h.classList.remove("measure");
+    });
   }
+  onLang.unshift(setLines);
+
+  /* ---------------- time in São Paulo ---------------- */
+  (() => {
+    const el = $("#spTime"), f = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+    const paint = () => { const now = f.format(new Date()), h = +now.slice(0, 2); el.textContent = t(h >= 8 && h < 19 ? "time.day" : h >= 19 && h < 23 ? "time.eve" : "time.night").replace("{t}", now); };
+    onLang.push(paint); setInterval(paint, 15000);
+  })();
+
+  /* ---------------- the name answers the pointer ----------------
+     Letters near the pointer open to the widest cut, the rest narrow to make room. */
+  (() => {
+    if (coarse || reduce) return;
+    const h = $("#name"), hello = $("#hello");
+    let letters = null, px = 0, py = 0, raf = 0;
+    function live() {
+      letters = [];
+      $$(".hello__ln", h).forEach((ln) => {
+        const small = $("small", ln), word = (ln.firstChild.textContent || "").trim();
+        ln.firstChild.remove();
+        const frag = document.createDocumentFragment();
+        [...word].forEach((ch) => { const s = document.createElement("span"); s.textContent = ch; frag.append(s); letters.push({ s, w: 118 }); });
+        if (small) frag.append(" ");
+        ln.prepend(frag); ln.classList.add("live");
+      });
+    }
+    let lastF = 0;
+    function frame(now) {
+      const ease = 1 - Math.pow(0.86, clamp(now - lastF, 4, 50) / 16.7); lastF = now;
+      raf = 0;
+      const r = h.getBoundingClientRect(), size = r.height;
+      const near = active === panels[0] && py > r.top - size * 0.35 && py < r.bottom + size * 0.35 && px < r.right + size * 0.6;
+      let busy = false;
+      const spots = letters.map((l) => { const b = l.s.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+      letters.forEach((l, i) => {
+        const d = Math.hypot(px - spots[i][0], (py - spots[i][1]) * 1.3) / (size * 0.42);
+        const to = near ? 78 + 47 * Math.exp(-d * d) : 118, n = l.w + (to - l.w) * ease;
+        if (Math.abs(to - l.w) > 0.2) { l.w = n; l.s.style.fontStretch = n.toFixed(1) + "%"; busy = true; }
+      });
+      if (busy) raf = requestAnimationFrame(frame);
+    }
+    setTimeout(() => {
+      hello.addEventListener("pointermove", (e) => { px = e.clientX; py = e.clientY; if (!letters) live(); if (!raf) raf = requestAnimationFrame(frame); }, { passive: true });
+      hello.addEventListener("pointerleave", () => { px = py = -9999; if (letters && !raf) raf = requestAnimationFrame(frame); });
+    }, 1700); // after the opening move
+  })();
 
   /* ---------------- visibility helper ---------------- */
   const visible = new WeakMap();
@@ -316,118 +447,278 @@
     return { w, h, dpr };
   }
 
-  /* ---------------- globe ---------------- */
-  (() => {
-    const c = $("#globe"); const ctx = c.getContext("2d");
-    const isVis = watch(c);
-    const R = Math.PI / 180;
-    const home = [-23.55, -46.63];
-    const cities = [
-      ["São Paulo", -23.55, -46.63],
-      ["Rio de Janeiro", -22.91, -43.17], ["Belo Horizonte", -19.92, -43.94], ["Brasília", -15.79, -47.88], ["Cuiabá", -15.6, -56.1],
-      ["Porto Alegre", -30.03, -51.23], ["Joinville", -26.3, -48.85], ["Fortaleza", -3.73, -38.52], ["Porto Velho", -8.76, -63.9],
-      ["Buenos Aires", -34.6, -58.38], ["Santiago", -33.45, -70.67], ["Lima", -12.05, -77.04], ["Bogotá", 4.71, -74.07], ["Cartagena", 10.39, -75.51],
-      ["Mexico City", 19.43, -99.13], ["Miami", 25.76, -80.19], ["New York", 40.71, -74.01], ["Washington DC", 38.91, -77.04],
-      ["London", 51.51, -0.13], ["Manchester", 53.48, -2.24], ["Madrid", 40.42, -3.7], ["Lisbon", 38.72, -9.14], ["Paris", 48.86, 2.35],
-      ["Amsterdam", 52.37, 4.9], ["Dortmund", 51.51, 7.47], ["München", 48.14, 11.58], ["Hergiswil", 46.99, 8.3], ["Prague", 50.08, 14.44],
-      ["Copenhagen", 55.68, 12.57], ["Moscow", 55.76, 37.62], ["Dubai", 25.2, 55.27], ["Doha", 25.29, 51.53],
-      ["Mumbai", 19.08, 72.88], ["New Delhi", 28.61, 77.21], ["Singapore", 1.35, 103.82], ["Hong Kong", 22.32, 114.17],
-    ];
-    let lon0 = -50, lat0 = -12, spin = reduce ? 0 : 0.06, drag = null, t0 = performance.now();
-    const vec = (lat, lon) => [Math.cos(lat * R) * Math.cos(lon * R), Math.cos(lat * R) * Math.sin(lon * R), Math.sin(lat * R)];
-    const toLL = ([x, y, z]) => [Math.asin(clamp(z, -1, 1)) / R, Math.atan2(y, x) / R];
-    function proj(lat, lon, alt = 1) {
-      const p = lat * R, l = (lon - lon0) * R, p0 = lat0 * R;
-      const cosc = Math.sin(p0) * Math.sin(p) + Math.cos(p0) * Math.cos(p) * Math.cos(l);
-      return [alt * Math.cos(p) * Math.sin(l), -alt * (Math.cos(p0) * Math.sin(p) - Math.sin(p0) * Math.cos(p) * Math.cos(l)), cosc];
+  /* ---------------- the globe, and the map behind the contact section ----------------
+     One wireframe earth, drawn twice. Coastlines come from land.js. */
+  const R = Math.PI / 180;
+  const vec = (lat, lon) => [Math.cos(lat * R) * Math.cos(lon * R), Math.cos(lat * R) * Math.sin(lon * R), Math.sin(lat * R)];
+  const CITIES = {
+    "São Paulo": [-23.55, -46.63], "Rio de Janeiro": [-22.91, -43.17], "Belo Horizonte": [-19.92, -43.94], "Brasília": [-15.79, -47.88], "Cuiabá": [-15.6, -56.1],
+    "Porto Alegre": [-30.03, -51.23], "Joinville": [-26.3, -48.85], "Fortaleza": [-3.73, -38.52], "Porto Velho": [-8.76, -63.9],
+    "Buenos Aires": [-34.6, -58.38], "Santiago": [-33.45, -70.67], "Lima": [-12.05, -77.04], "Bogotá": [4.71, -74.07], "Cartagena": [10.39, -75.51],
+    "Mexico City": [19.43, -99.13], "Miami": [25.76, -80.19], "New York": [40.71, -74.01], "Washington DC": [38.91, -77.04],
+    "London": [51.51, -0.13], "Manchester": [53.48, -2.24], "Madrid": [40.42, -3.7], "Lisbon": [38.72, -9.14], "Paris": [48.86, 2.35],
+    "Amsterdam": [52.37, 4.9], "Dortmund": [51.51, 7.47], "München": [48.14, 11.58], "Hergiswil": [46.99, 8.3], "Prague": [50.08, 14.44],
+    "Copenhagen": [55.68, 12.57], "Moscow": [55.76, 37.62], "Dubai": [25.2, 55.27], "Doha": [25.29, 51.53],
+    "Mumbai": [19.08, 72.88], "New Delhi": [28.61, 77.21], "Singapore": [1.35, 103.82], "Hong Kong": [22.32, 114.17],
+  };
+  // only these get a name on the globe, in this order of importance
+  const NAMED = ["São Paulo", "Mexico City", "Bogotá", "Santiago", "Buenos Aires", "Lima", "Miami", "New York", "Madrid", "Lisbon", "London", "Prague", "Dubai", "Singapore", "Hong Kong", "Fortaleza"];
+  const land = (() => {
+    const rings = [], C = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";
+    for (const str of (window.RP_LAND || "").split(".")) {
+      let i = 0, x = 0, y = 0; const ll = [];
+      const num = () => { let n = 0, s = 0, d; do { d = C.indexOf(str[i++]); n |= (d & 31) << s; s += 5; } while (d & 32); return n & 1 ? -(n + 1) / 2 : n / 2; };
+      while (i < str.length) { x += num(); y += num(); ll.push([x / 10, y / 10]); }
+      if (ll.length > 2) rings.push(ll);
+    }
+    const W = 720, H = 360, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.beginPath();
+    rings.forEach((r) => r.forEach(([lo, la], k) => g[k ? "lineTo" : "moveTo"]((lo + 180) * 2, (90 - la) * 2)));
+    g.fill("evenodd");
+    const px = g.getImageData(0, 0, W, H).data;
+    const isLand = (la, lo) => px[(clamp(Math.round((90 - la) * 2), 0, H - 1) * W + clamp(Math.round((lo + 180) * 2), 0, W - 1)) * 4 + 3] > 127;
+    const dots = (step) => { const out = []; for (let la = -84; la < 84; la += step) { const n = Math.max(1, Math.round((360 * Math.cos(la * R)) / step)); for (let k = 0; k < n; k++) { const lo = -180 + (360 * (k + ((la / step) & 1) * 0.5)) / n; if (isLand(la, lo)) out.push(vec(la, lo)); } } return out; };
+    // the cuts along the date line and the pole are not coast
+    const coast = rings.map((r) => r.map(([lo, la]) => ({ v: vec(la, lo), cut: Math.abs(lo) > 179.4 || la < -89 })));
+    return { coast, dots };
+  })();
+  function arc(a, b, lift) {
+    const om = Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)), so = Math.sin(om) || 1, N = 56, pts = [];
+    for (let k = 0; k <= N; k++) {
+      const f = k / N, A = Math.sin((1 - f) * om) / so, B = Math.sin(f * om) / so, h = 1 + lift * Math.sin(Math.PI * f) * Math.min(1, om / 1.2);
+      pts.push([(a[0] * A + b[0] * B) * h, (a[1] * A + b[1] * B) * h, (a[2] * A + b[2] * B) * h]);
+    }
+    return pts;
+  }
+  // city names stay out from under the text: these are its boxes, in canvas pixels, refreshed a few times a second
+  function keepClear(c, sel) {
+    const words = $$(sel), g = document.createRange(); let keep = [], at = -1e9;
+    return () => {
+      const now = performance.now(); if (now - at < 300) return keep; at = now;
+      const q = c.getBoundingClientRect();
+      return (keep = words.filter((x) => x.offsetWidth).map((x) => { g.selectNodeContents(x); const r = g.getBoundingClientRect(); return [r.left - q.left - 8, r.top - q.top - 4, r.right - q.left + 8, r.bottom - q.top + 4]; }));
+    };
+  }
+  function Earth(c, o) {
+    const ctx = c.getContext("2d"), isVis = watch(c), dots = land.dots(o.step);
+    const arcs = o.pairs.map(([a, b]) => arc(vec(...CITIES[a]), vec(...CITIES[b]), o.lift));
+    const grid = []; for (let lo = -180; lo < 180; lo += 15) grid.push(Array.from({ length: 61 }, (_, i) => vec(-90 + i * 3, lo)));
+    for (let la = -75; la <= 75; la += 15) grid.push(Array.from({ length: 91 }, (_, i) => vec(la, -180 + i * 4)));
+    const cities = Object.entries(CITIES).map(([n, ll]) => ({ n, v: vec(...ll) }));
+    const st = { lon: o.lon, lat: o.lat, cx: 0, cy: 0, s: 1 };
+    let sprite = null, spriteS = 0;
+    const body = (s, K) => {
+      if (sprite && Math.abs(spriteS - s) < 0.5) return sprite;
+      const n = Math.ceil(s * 2.44), m = s * 1.22, x = (sprite = document.createElement("canvas")).getContext("2d"); sprite.width = sprite.height = n; spriteS = s;
+      let g = x.createRadialGradient(m, m, s * 0.96, m, m, m); g.addColorStop(0, K.glow); g.addColorStop(0.35, K.glow2); g.addColorStop(1, "rgba(43,69,255,0)");
+      x.fillStyle = g; x.beginPath(); x.arc(m, m, m, 0, 7); x.fill();
+      g = x.createRadialGradient(m + s * 0.45, m - s * 0.5, s * 0.1, m, m, s); g.addColorStop(0, K.ball[0]); g.addColorStop(1, K.ball[1]);
+      x.fillStyle = g; x.beginPath(); x.arc(m, m, s, 0, 7); x.fill();
+      return sprite;
+    };
+    let born = 0, cl, sl, cp, sp;
+    const P = (v) => { const a = v[0] * cl + v[1] * sl; return [v[1] * cl - v[0] * sl, sp * a - cp * v[2], sp * v[2] + cp * a]; };
+    const seen = (p) => p[2] > 0 || p[0] * p[0] + p[1] * p[1] > 1;
+    function path(pts, front, test) {
+      let pen = false;
+      for (const q of pts) {
+        const p = P(q.v || q), on = !q.cut && (test ? test(p) : front ? p[2] > 0 : p[2] <= 0);
+        if (on) { const X = st.cx + p[0] * st.s, Y = st.cy + p[1] * st.s; pen ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+        pen = on;
+      }
     }
     function draw(now) {
-      const { w, h } = fitCanvas(c);
-      const s = Math.min(w, h) * 0.42, cx = w / 2, cy = h / 2;
-      ctx.clearRect(0, 0, w, h);
-      ctx.lineWidth = Math.max(1, w / 900);
-      // outline
-      ctx.strokeStyle = "rgba(15,15,13,.85)";
-      ctx.beginPath(); ctx.arc(cx, cy, s, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = "rgba(15,15,13,.18)";
-      ctx.setLineDash([2, 6]); ctx.beginPath(); ctx.arc(cx, cy, s * 1.14, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-      // graticule
-      ctx.strokeStyle = "rgba(15,15,13,.28)";
-      const line = (pts) => { ctx.beginPath(); let pen = false; for (const [la, lo] of pts) { const [x, y, v] = proj(la, lo); if (v > 0) { pen ? ctx.lineTo(cx + x * s, cy + y * s) : ctx.moveTo(cx + x * s, cy + y * s); pen = true; } else pen = false; } ctx.stroke(); };
-      for (let lo = -180; lo < 180; lo += 15) { const pts = []; for (let la = -90; la <= 90; la += 3) pts.push([la, lo]); line(pts); }
-      for (let la = -75; la <= 75; la += 15) { const pts = []; for (let lo = -180; lo <= 180; lo += 3) pts.push([la, lo]); line(pts); }
-      // equator & tropic emphasis
-      ctx.strokeStyle = "rgba(15,15,13,.55)"; { const pts = []; for (let lo = -180; lo <= 180; lo += 2) pts.push([0, lo]); line(pts); }
-      // arcs
-      const a = vec(...home);
-      const tt = (now - t0) / 1000;
-      cities.forEach(([name, la, lo], i) => {
-        if (i === 0) return;
-        const b = vec(la, lo);
-        const dot = clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1), om = Math.acos(dot), so = Math.sin(om) || 1;
-        const N = 60; const pts = [];
-        for (let k = 0; k <= N; k++) {
-          const f = k / N, A = Math.sin((1 - f) * om) / so, B = Math.sin(f * om) / so;
-          const v = [a[0] * A + b[0] * B, a[1] * A + b[1] * B, a[2] * A + b[2] * B];
-          const [la2, lo2] = toLL(v); pts.push([la2, lo2, 1 + 0.2 * Math.sin(Math.PI * f) * Math.min(1, om) / Math.max(1, om * om)]);
-        }
-        ctx.strokeStyle = "rgba(255,79,31,.6)"; ctx.lineWidth = Math.max(1, w / 800);
-        ctx.beginPath(); let pen = false;
-        for (const [la2, lo2, al] of pts) { const [x, y, v] = proj(la2, lo2, al); const vis = v > -0.15 || Math.hypot(x, y) > 1; if (vis) { pen ? ctx.lineTo(cx + x * s, cy + y * s) : ctx.moveTo(cx + x * s, cy + y * s); pen = true; } else pen = false; }
-        ctx.stroke();
-        // pulse
-        const f = ((tt * 0.25 + i * 0.137) % 1); const idx = Math.floor(f * N);
-        const [pl, plo, pal] = pts[idx]; const [px, py, pv] = proj(pl, plo, pal);
-        if (pv > -0.15 || Math.hypot(px, py) > 1) { ctx.fillStyle = "#FF4F1F"; ctx.beginPath(); ctx.arc(cx + px * s, cy + py * s, Math.max(2, w / 300), 0, Math.PI * 2); ctx.fill(); }
+      const { w, h, dpr } = fitCanvas(c); if (!born) born = now;
+      const age = reduce ? 9 : Math.max(0, now - born) / 1000, box = o.place(w / dpr, h / dpr);
+      st.cx = box[0] * dpr; st.cy = box[1] * dpr; st.s = box[2] * dpr;
+      cl = Math.cos(st.lon * R); sl = Math.sin(st.lon * R); cp = Math.cos(st.lat * R); sp = Math.sin(st.lat * R);
+      ctx.clearRect(0, 0, w, h); ctx.lineJoin = ctx.lineCap = "round";
+      const { cx, cy, s } = st, K = o.ink;
+      if (K.ball) ctx.drawImage(body(s, K), Math.round(cx - s * 1.22), Math.round(cy - s * 1.22));
+      const stroke = (style, lw) => { ctx.strokeStyle = style; ctx.lineWidth = lw * dpr; ctx.stroke(); };
+      if (K.back) { ctx.beginPath(); land.coast.forEach((r) => path(r, false)); stroke(K.back, 1); }
+      ctx.beginPath(); grid.forEach((l) => path(l, true)); stroke(K.grid, 1);
+      if (K.rim) { ctx.beginPath(); ctx.arc(cx, cy, s, 0, 7); stroke(K.rim, 1.25); }
+      // land: dots, brighter towards the middle
+      const d = o.dot * dpr;
+      for (let b = 0; b < 3; b++) {
+        ctx.fillStyle = K.dots[b]; ctx.beginPath();
+        for (const v of dots) { const p = P(v); if (p[2] <= 0) continue; const bin = p[2] < 0.35 ? 0 : p[2] < 0.7 ? 1 : 2; if (bin !== b) continue; const X = cx + p[0] * s, Y = cy + p[1] * s; if (X > -9 && X < w + 9 && Y > -9 && Y < h + 9) ctx.rect(X - d / 2, Y - d / 2, d, d); }
+        ctx.fill();
+      }
+      ctx.beginPath(); land.coast.forEach((r) => path(r, true)); stroke(K.coast, o.coastW);
+      // routes: each one draws itself, then a light keeps travelling along it
+      const tails = [];
+      ctx.beginPath();
+      arcs.forEach((pts, i) => {
+        const grow = clamp((age - 0.5 - i * 0.07) / 1.4, 0, 1); if (!grow) return;
+        path(grow < 1 ? pts.slice(0, Math.max(2, Math.ceil((1 - Math.pow(1 - grow, 3)) * pts.length))) : pts, true, seen);
+        if (reduce || grow < 1) return;
+        const f = ((age * 0.17 + i * 0.137) % 1.3) * pts.length;
+        tails.push(pts.slice(Math.max(0, Math.floor(f - 13)), clamp(Math.floor(f), 0, pts.length)));
       });
-      // cities
-      const fs = Math.max(10, Math.round(w / 95));
-      ctx.font = `${fs}px "JetBrains Mono", monospace`;
-      const boxes = [];
-      cities.forEach(([name, la, lo], i) => {
-        const [x, y, v] = proj(la, lo); if (v <= 0) return;
-        const X = cx + x * s, Y = cy + y * s, r = i === 0 ? w / 120 : w / 300;
-        ctx.fillStyle = i === 0 ? "#FF4F1F" : "#F1EFE8"; ctx.strokeStyle = "#0F0F0D"; ctx.lineWidth = Math.max(1, w / 900);
-        ctx.beginPath(); ctx.arc(X, Y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        if (i === 0) { ctx.beginPath(); ctx.arc(X, Y, r * (2 + Math.sin(tt * 2)), 0, Math.PI * 2); ctx.strokeStyle = "rgba(255,79,31,.6)"; ctx.stroke(); }
-        // label only where it does not collide with one already drawn (São Paulo first)
-        const label = name.toUpperCase(), lw = ctx.measureText(label).width;
-        const hit = (b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
-        const right = [X + r + 5, Y - fs * 0.75, X + r + 7 + lw, Y + fs * 0.4], left = [X - r - 7 - lw, right[1], X - r - 5, right[3]];
-        if (i !== 0 && v < 0.25) return;
-        const box = i === 0 || !hit(right) ? right : !hit(left) ? left : null;
-        if (!box) return;
-        boxes.push(box);
-        ctx.fillStyle = `rgba(15,15,13,${0.35 + v * 0.6})`; ctx.fillText(label, box[0] + 1, Y + 4);
+      stroke(K.arc, 1.25);
+      for (let q = 1; q <= 4; q++) {
+        ctx.beginPath();
+        for (const tail of tails) { const n = tail.length; if (n > 4) path(tail.slice(Math.floor(((q - 1) * n) / 4), Math.floor((q * n) / 4) + 1), true, seen); }
+        ctx.globalAlpha = q / 4; stroke(K.light, 2.6);
+      }
+      ctx.globalAlpha = 1;
+      // cities, then names where they don't collide
+      const boxes = (o.avoid ? o.avoid() : []).map((b) => b.map((v) => v * dpr)), fs = o.font * dpr; ctx.font = `600 ${fs}px Archivo, sans-serif`; ctx.textBaseline = "middle";
+      cities.forEach(({ n, v }) => {
+        const p = P(v); if (p[2] < 0.05) return; const home = n === "São Paulo", X = cx + p[0] * s, Y = cy + p[1] * s;
+        if (home) { const k = reduce ? 0.4 : (age * 0.55) % 1; ctx.globalAlpha = 1 - k; ctx.beginPath(); ctx.arc(X, Y, (5 + k * 24) * dpr, 0, 7); stroke(K.home, 2); ctx.globalAlpha = 1; }
+        ctx.fillStyle = home ? K.home : K.city; ctx.beginPath(); ctx.arc(X, Y, (home ? 5.5 : 2.6) * dpr, 0, 7); ctx.fill();
+      });
+      if (o.names && !o.names()) return;
+      NAMED.forEach((n) => {
+        const p = P(vec(...CITIES[n])); if (p[2] < 0.42) return;
+        const home = n === "São Paulo", X = cx + p[0] * s, Y = cy + p[1] * s, g = (home ? 14 : 8) * dpr, tw = ctx.measureText(n).width;
+        const free = (b) => b[0] > 0 && b[2] < w - 6 * dpr && !boxes.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
+        const right = [X + g, Y - fs * 0.7, X + g + tw, Y + fs * 0.7], left = [X - g - tw, right[1], X - g, right[3]];
+        const b = free(right) ? right : free(left) ? left : null; if (!b) return;
+        boxes.push([b[0] - 6 * dpr, b[1] - 2 * dpr, b[2] + 6 * dpr, b[3] + 2 * dpr]);
+        ctx.globalAlpha = clamp((p[2] - 0.42) * 6, 0, 1);
+        if (K.halo) { ctx.strokeStyle = K.halo; ctx.lineWidth = 5 * dpr; ctx.strokeText(n, b[0], Y); }
+        ctx.fillStyle = K.city; ctx.fillText(n, b[0], Y); ctx.globalAlpha = 1;
       });
     }
     let last = performance.now();
-    function loop(now) {
+    (function loop(now) {
       const dt = Math.min(64, now - last); last = now;
-      if (isVis() !== false) { if (!drag) lon0 += spin * dt * 0.06 * (reduce ? 0 : 1); draw(now); }
+      if (isVis() !== false && c.offsetWidth) { if (o.move) o.move(st, dt, now); draw(now); }
       requestAnimationFrame(loop);
-    }
-    requestAnimationFrame(loop);
-    c.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, lon: lon0, lat: lat0 }; c.setPointerCapture(e.pointerId); });
-    c.addEventListener("pointermove", (e) => { if (!drag) return; lon0 = drag.lon - (e.clientX - drag.x) * 0.35; lat0 = clamp(drag.lat + (e.clientY - drag.y) * 0.35, -80, 80); });
-    const end = () => { drag = null; };
+    })(last);
+    st.at = (x, y) => { // screen point to latitude and longitude
+      const dpr = c.width / c.clientWidth, X = (x * dpr - st.cx) / st.s, Y = (y * dpr - st.cy) / st.s, q = X * X + Y * Y; if (q > 1) return null;
+      const Z = Math.sqrt(1 - q), p0 = st.lat * R, z = Math.sin(p0) * Z - Math.cos(p0) * Y, a = Math.cos(p0) * Z + Math.sin(p0) * Y;
+      return [Math.asin(clamp(z, -1, 1)) / R, ((st.lon + Math.atan2(X, a) / R + 540) % 360) - 180];
+    };
+    return st;
+  }
+
+  (() => { // hello: sways around Latin America; let go of it and it swings back
+    const c = $("#globe"), ll = $("#globeLL"), hint = $("#globeHint"), LON = -52, LAT = -4;
+    let drag = null, vx = 0, vy = 0, free = -1e9;
+    const avoid = keepClear(c, ".hello__ln, .hello__sub, .actions, .facts, .hello__scroll, .hello__drag, .bar");
+    const st = Earth(c, {
+      lon: LON - 60, lat: LAT, step: 2.7, dot: 1.9, coastW: 1.2, lift: 0.32, font: 13, avoid,
+      pairs: Object.keys(CITIES).filter((n) => n !== "São Paulo").map((n) => ["São Paulo", n]),
+      place: (w, h) => (V ? [w / 2, h - w * 0.2, w * 0.56] : [w - Math.min(w * 0.3, h * 0.55), h * 0.5, Math.min(w * 0.315, h * 0.47)]),
+      ink: { glow: "rgba(67,97,255,.6)", glow2: "rgba(43,69,255,.24)", ball: ["#20329B", "#0E184F"], back: "rgba(160,178,255,.13)", grid: "rgba(160,178,255,.15)", rim: "rgba(190,203,255,.75)", dots: ["rgba(142,163,255,.4)", "rgba(152,172,255,.62)", "rgba(168,186,255,.85)"], coast: "rgba(222,230,255,.8)", arc: "rgba(255,82,38,.55)", light: "#FFB59E", home: "#FF5226", city: "#fff", halo: "rgba(17,28,92,.85)" },
+      move(s, dt, now) {
+        if (drag) return;
+        if (Math.abs(vx) + Math.abs(vy) > 0.002) { s.lon += vx * dt; s.lat = clamp(s.lat + vy * dt, -75, 75); const f = Math.pow(0.95, dt / 16); vx *= f; vy *= f; free = now; return; }
+        const k = now - free < 1800 ? 0 : 1 - Math.pow(0.985, dt / 16);
+        const aim = reduce ? LON : LON + Math.sin(now / 9000) * 24, off = ((aim - s.lon + 540) % 360) - 180;
+        s.lon += off * (reduce ? 1 : k); s.lat += (LAT - s.lat) * k;
+      },
+    });
+    c.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, t: performance.now() }; vx = vy = 0; c.setPointerCapture(e.pointerId); hint.classList.add("off"); });
+    c.addEventListener("pointermove", (e) => {
+      const r = c.getBoundingClientRect(), at = st.at(e.clientX - r.left, e.clientY - r.top);
+      ll.classList.toggle("on", !!at && !coarse);
+      if (at) { ll.textContent = `${Math.abs(at[0]).toFixed(1)}° ${at[0] < 0 ? "S" : "N"}  ${Math.abs(at[1]).toFixed(1)}° ${at[1] < 0 ? "W" : "E"}`; ll.style.transform = `translate(${e.clientX - r.left + 16}px,${e.clientY - r.top + 18}px)`; }
+      if (!drag) return;
+      const now = performance.now(), dt = Math.max(8, now - drag.t), k = 0.28, dx = -(e.clientX - drag.x) * k, dy = (e.clientY - drag.y) * k;
+      st.lon += dx; if (!V) st.lat = clamp(st.lat + dy, -75, 75);
+      vx = vx * 0.6 + (dx / dt) * 0.4; vy = V ? 0 : vy * 0.6 + (dy / dt) * 0.4; drag = { x: e.clientX, y: e.clientY, t: now };
+    });
+    const end = () => { if (drag && performance.now() - drag.t > 80) vx = vy = 0; if (reduce) vx = vy = 0; drag = null; free = performance.now(); };
     c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+    c.addEventListener("pointerleave", () => ll.classList.remove("on"));
   })();
 
-  /* ---------------- draggable windows ---------------- */
+  (() => { // contact: the same routes, now flying in
+    let mx = 0, my = 0;
+    if (!coarse && !reduce) $("#contact").addEventListener("pointermove", (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; }, { passive: true });
+    Earth($("#latam"), {
+      lon: -58, lat: -14, step: 1.5, dot: 3, coastW: 2, lift: 0.22, font: 15, names: () => !V, avoid: keepClear($("#latam"), ".contact__title, .contact .lede, .contact__time, .links, .social, .contact__foot, .bar"),
+      pairs: [["New York", "São Paulo"], ["Miami", "Bogotá"], ["London", "São Paulo"], ["Madrid", "Buenos Aires"], ["Lisbon", "Rio de Janeiro"], ["Prague", "São Paulo"], ["Singapore", "São Paulo"], ["Dubai", "São Paulo"], ["Madrid", "Mexico City"], ["Miami", "Lima"], ["New York", "Santiago"], ["London", "Bogotá"]],
+      place: (w, h) => (V ? [w * 0.5, h * 0.62, w * 1.05] : [w * 0.76, h * 0.5, h * 0.92]),
+      ink: { grid: "rgba(11,19,64,.16)", dots: ["rgba(11,19,64,.3)", "rgba(11,19,64,.42)", "rgba(11,19,64,.5)"], coast: "rgba(11,19,64,.95)", arc: "rgba(255,255,255,.6)", light: "#fff", home: "#fff", city: "#0B1340", halo: "rgba(255,82,38,.92)" },
+      move(s, dt) { const k = 1 - Math.pow(0.95, dt / 16); s.lon += (-58 + mx * 14 - s.lon) * k; s.lat += (-14 - my * 9 - s.lat) * k; },
+    });
+  })();
+
+  /* ---------------- windows: drag, throw, collapse, bring to front ---------------- */
+  let topZ = 5;
   $$("[data-win]").forEach((win) => {
-    const bar = $("[data-drag]", win); if (!bar || coarse) return;
-    let s = null, x = 0, y = 0;
-    bar.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; s = { px: e.clientX, py: e.clientY, x, y }; bar.setPointerCapture(e.pointerId); win.classList.add("dragging"); });
+    const bar = $("[data-drag]", win); if (!bar) return;
+    const min = document.createElement("button"); min.type = "button"; min.className = "win__min"; bar.prepend(min);
+    const name = () => { const shut = win.classList.contains("is-min"); min.setAttribute("aria-expanded", String(!shut)); min.setAttribute("aria-label", `${t(shut ? "win.open" : "win.shut")}: ${$("span", bar).textContent}`); };
+    min.addEventListener("click", () => { win.classList.toggle("is-min"); name(); });
+    onLang.push(name);
+    win.addEventListener("pointerdown", () => { if ($$("[data-win]", win.parentElement).length > 1) win.style.setProperty("--z", ++topZ); });
+    if (coarse) return;
+    let s = null, x = 0, y = 0, vx = 0, vy = 0, raf = 0, last = 0;
+    const LX = 420, LY = 260;
+    const put = () => { win.style.setProperty("--wx", x.toFixed(1) + "px"); win.style.setProperty("--wy", y.toFixed(1) + "px"); };
+    const soft = (v, m) => (Math.abs(v) <= m ? v : Math.sign(v) * (m + (Math.abs(v) - m) * 0.25)); // past the edge it resists
+    function slide(now) { // let go while moving and it keeps gliding, then settles
+      const dt = Math.min(32, now - last); last = now;
+      x += vx * dt; y += vy * dt; const f = Math.pow(0.91, dt / 16); vx *= f; vy *= f;
+      const tx = clamp(x, -LX, LX), ty = clamp(y, -LY, LY); const g = 1 - Math.pow(0.82, dt / 16); x += (tx - x) * g; y += (ty - y) * g; put();
+      raf = Math.abs(vx) + Math.abs(vy) > 0.01 || Math.abs(tx - x) + Math.abs(ty - y) > 0.3 ? requestAnimationFrame(slide) : 0;
+    }
+    bar.addEventListener("pointerdown", (e) => { if (e.button !== 0 || V || e.target.closest("button")) return; cancelAnimationFrame(raf); raf = 0; s = { px: e.clientX, py: e.clientY, x, y, lx: e.clientX, ly: e.clientY, lt: performance.now() }; vx = vy = 0; bar.setPointerCapture(e.pointerId); win.classList.add("dragging"); });
     bar.addEventListener("pointermove", (e) => {
       if (!s) return;
-      x = clamp(s.x + e.clientX - s.px, -400, 400); y = clamp(s.y + e.clientY - s.py, -260, 260);
-      win.style.setProperty("--wx", x + "px"); win.style.setProperty("--wy", y + "px");
+      x = soft(s.x + e.clientX - s.px, LX); y = soft(s.y + e.clientY - s.py, LY); put();
+      const now = performance.now(), dt = Math.max(6, now - s.lt); vx = vx * 0.5 + ((e.clientX - s.lx) / dt) * 0.5; vy = vy * 0.5 + ((e.clientY - s.ly) / dt) * 0.5; s.lx = e.clientX; s.ly = e.clientY; s.lt = now;
     });
-    const up = () => { s = null; win.classList.remove("dragging"); };
+    const up = () => { if (!s) return; if (reduce || performance.now() - s.lt > 90) vx = vy = 0; s = null; win.classList.remove("dragging"); last = performance.now(); raf = requestAnimationFrame(slide); };
     bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
-    bar.addEventListener("dblclick", () => { x = y = 0; win.style.setProperty("--wx", "0px"); win.style.setProperty("--wy", "0px"); });
+    bar.addEventListener("dblclick", (e) => { if (e.target.closest("button")) return; cancelAnimationFrame(raf); raf = 0; vx = vy = 0; const x0 = x, y0 = y, t0 = performance.now(); (function home(now) { const k = reduce ? 1 : clamp((now - t0) / 500, 0, 1), e2 = Math.pow(1 - k, 4); x = x0 * e2; y = y0 * e2; put(); if (k < 1) raf = requestAnimationFrame(home); else raf = 0; })(t0); });
   });
+
+  /* ---------------- partner network: springs. Pull a partner and the rest follows ---------------- */
+  (() => {
+    const svg = $("#net"), links = $("#netLinks"), isVis = watch(svg), NS = "http://www.w3.org/2000/svg";
+    const nodes = $$(".node", svg).map((el, i) => ({ el, hx: +el.dataset.x, hy: +el.dataset.y, x: +el.dataset.x, y: +el.dataset.y, vx: 0, vy: 0, i, core: el.classList.contains("node--core") }));
+    const core = nodes.find((n) => n.core), rest = nodes.filter((n) => !n.core);
+    rest.forEach((n) => { n.line = document.createElementNS(NS, "path"); n.dot = document.createElementNS(NS, "circle"); n.dot.setAttribute("r", 5); n.dot.setAttribute("class", "pulse"); links.append(n.line, n.dot); });
+    const fitBoxes = () => rest.forEach((n) => { const w = $("text", n.el).getComputedTextLength() + 36, r = $("rect", n.el), h = V ? 54 : 46; r.setAttribute("x", -w / 2); r.setAttribute("y", -h / 2); r.setAttribute("width", w); r.setAttribute("height", h); r.setAttribute("rx", 9); });
+    onLang.push(fitBoxes);
+    if (document.fonts && document.fonts.addEventListener) { document.fonts.ready.then(fitBoxes); document.fonts.addEventListener("loadingdone", fitBoxes); }
+    if (VQ.addEventListener) VQ.addEventListener("change", fitBoxes);
+    let held = null, off = [0, 0];
+    const at = (e) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y]; };
+    nodes.forEach((n) => n.el.addEventListener("pointerdown", (e) => { if (e.button) return; const [x, y] = at(e); held = n; off = [n.x - x, n.y - y]; n.el.setPointerCapture(e.pointerId); n.el.classList.add("held"); n.el.parentNode.append(n.el); }));
+    svg.addEventListener("pointermove", (e) => { if (!held) return; const [x, y] = at(e); const nx = clamp(x + off[0], -40, 760), ny = clamp(y + off[1], -20, 650); held.vx = nx - held.x; held.vy = ny - held.y; held.x = nx; held.y = ny; });
+    const drop = () => { if (held) held.el.classList.remove("held"); held = null; };
+    svg.addEventListener("pointerup", drop); svg.addEventListener("pointercancel", drop);
+    const DRAG = reduce ? 0.6 : 0.86;
+    let last = 0;
+    function step(T, k) {
+      const keep = Math.pow(DRAG, k);
+      for (const n of nodes) {
+        if (n === held) continue;
+        let tx = n.hx, ty = n.hy;
+        if (!n.core) { tx += (core.x - core.hx) * 0.55; ty += (core.y - core.hy) * 0.55; if (!reduce) { tx += Math.sin(T * 0.7 + n.i * 1.9) * 5; ty += Math.cos(T * 0.6 + n.i * 2.3) * 5; } }
+        else for (const m of rest) { tx += (m.x - m.hx) * 0.1; ty += (m.y - m.hy) * 0.1; }
+        if (held && !held.core && !n.core) { tx += (held.x - held.hx) * 0.09; ty += (held.y - held.hy) * 0.09; }
+        n.vx = (n.vx + (tx - n.x) * 0.055 * k) * keep; n.vy = (n.vy + (ty - n.y) * 0.055 * k) * keep;
+        n.x += n.vx * k; n.y += n.vy * k;
+      }
+    }
+    function tick(now) {
+      const T = now / 1000, frames = clamp((now - last) / 16.7, 0, 12), n = Math.ceil(frames); last = now;
+      for (let i = 0; i < n; i++) step(T, frames / n);
+      nodes.forEach((n) => n.el.setAttribute("transform", `translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`));
+      rest.forEach((n, i) => {
+        // the line sags towards where the node came from
+        const bx = (core.x + n.x) / 2 - n.vx * 5, by = (core.y + n.y) / 2 - n.vy * 5;
+        n.line.setAttribute("d", `M${core.x.toFixed(1)} ${core.y.toFixed(1)}Q${bx.toFixed(1)} ${by.toFixed(1)} ${n.x.toFixed(1)} ${n.y.toFixed(1)}`);
+        const f = reduce ? 0.6 : (T * 0.28 + i * 0.29) % 1, a = (1 - f) * (1 - f), b = 2 * f * (1 - f), c = f * f;
+        n.dot.setAttribute("cx", (a * core.x + b * bx + c * n.x).toFixed(1)); n.dot.setAttribute("cy", (a * core.y + b * by + c * n.y).toFixed(1));
+      });
+    }
+    tick(0);
+    (function loop(now) { if (isVis()) tick(now); requestAnimationFrame(loop); })(0);
+  })();
 
   /* ---------------- AI agent replay ---------------- */
   (() => {
@@ -483,6 +774,7 @@
     sec.addEventListener("enter", () => {
       if (done || reduce) return; done = true;
       $$("[data-count]", sec).forEach((el) => {
+        const b = el.closest("b"); b.style.minWidth = b.offsetWidth + "px";
         const to = parseFloat(el.dataset.count), dec = +(el.dataset.dec || 0), t0 = performance.now(), dur = 1600;
         const f = (now) => { const p = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - p, 3); el.textContent = (to * e).toFixed(dec); if (p < 1) requestAnimationFrame(f); };
         requestAnimationFrame(f);
@@ -503,10 +795,10 @@
     function draw(now) {
       const { w, h } = fitCanvas(c); const t = reduce ? 0 : now / 1000;
       ctx.clearRect(0, 0, w, h);
-      const rows = 34, cols = 140, horizon = h * 0.42;
+      const rows = 34, cols = 140, horizon = h * 0.3;
       for (let r = 0; r < rows; r++) {
         const z = r / (rows - 1), persp = 0.25 + z * 0.75, y0 = horizon + Math.pow(z, 1.6) * (h - horizon) * 0.95;
-        ctx.strokeStyle = `rgba(241,239,232,${0.08 + z * 0.35})`; ctx.lineWidth = 1;
+        ctx.strokeStyle = `rgba(92,116,255,${(0.14 + z * 0.5).toFixed(2)})`; ctx.lineWidth = 1.1;
         ctx.beginPath();
         for (let k = 0; k <= cols; k++) {
           const x = k / cols, X = w / 2 + (x - 0.5) * w * (0.6 + persp * 0.9), Y = y0 - hgt(x, z, t) * h * 0.38 * persp;
@@ -514,37 +806,157 @@
         }
         ctx.stroke();
       }
-      ctx.strokeStyle = "rgba(255,79,31,.55)"; ctx.beginPath(); ctx.moveTo(0, horizon); ctx.lineTo(w, horizon); ctx.stroke();
     }
     const loop = (now) => { if (isVis()) draw(now); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   })();
 
-  /* ---------------- brand wall: flicker, plus moving lanes in vertical mode ---------------- */
+  /* ---------------- brand wall ----------------
+     Each row is set to the full width by choosing how wide its letters are. Touch a name and it opens;
+     the others in its row narrow by the same amount, so the edges never move. */
   (() => {
-    const wall = $("#wall"), sec = $("#brands"), isVis = watch(sec);
-    const src = $$("li:not(.more)", wall);
-    const N = 4, rows = Array.from({ length: N }, () => []);
-    src.forEach((li, i) => rows[i % N].push(li));
-    // phones get four lanes of names that slide sideways as you scroll; the list stays for screen readers
-    const lanesEl = document.createElement("div");
-    lanesEl.className = "lanes"; lanesEl.setAttribute("aria-hidden", "true");
-    lanesEl.innerHTML = rows.map((r) => `<div class="lane">${r.map((li) => `<span${li.classList.contains("new") ? ' class="new"' : ""}>${li.innerHTML}</span>`).join("")}</div>`).join("");
-    wall.after(lanesEl);
-    const lanes = $$(".lane", lanesEl);
-    function move() {
-      if (!V || reduce) return;
-      const r = sec.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return;
-      const f = clamp((innerHeight - r.top) / (innerHeight + r.height), 0, 1), w = lanesEl.clientWidth;
-      lanes.forEach((l, i) => { const span = Math.max(0, l.offsetWidth - w); l.style.transform = `translate3d(${(-(i % 2 ? 1 - f : f) * span).toFixed(1)}px,0,0)`; });
+    const ul = $("#wall"), sec = $("#brands"), src = $$("li", ul), CUTS = [62, 80, 100, 125];
+    let rows = [], builtFor = "";
+    const widthAt = (n, w) => { let k = 0; while (k < CUTS.length - 2 && w > CUTS[k + 1]) k++; const f = (w - CUTS[k]) / (CUTS[k + 1] - CUTS[k]); return n.m[k] + (n.m[k + 1] - n.m[k]) * f; };
+    const solve = (list, room) => { let a = CUTS[0], b = 125; const sum = (w) => list.reduce((s, n) => s + widthAt(n, w), 0); if (sum(a) >= room) return a; if (sum(b) <= room) return b; for (let i = 0; i < 18; i++) { const c = (a + b) / 2; if (sum(c) > room) b = c; else a = c; } return a; };
+    function lay(row, open) {
+      const room = row.W - row.gap * (row.names.length - 1);
+      const rest = row.names.filter((n) => n !== open);
+      let wo = 125, w = 100;
+      if (open) { const floor = rest.reduce((s, n) => s + widthAt(n, 62), 0); while (wo > 62 && widthAt(open, wo) + floor > room) wo -= 3; w = solve(rest, room - widthAt(open, wo)); } else w = solve(rest, room);
+      row.names.forEach((n) => { n.el.style.fontStretch = (n === open ? wo : w).toFixed(1) + "%"; n.el.classList.toggle("open", n === open); });
     }
-    addEventListener("scroll", move, { passive: true }); addEventListener("resize", move); move();
+    function build() {
+      const W = ul.clientWidth, items = src.map((li) => ({ html: li.innerHTML, isNew: li.classList.contains("new"), more: li.classList.contains("more") }));
+      if (!W) return;
+      ul.classList.remove("set"); ul.style.fontSize = ""; ul.replaceChildren(...src);
+      const H = ul.clientHeight; builtFor = keyOf();
+      // measure every name at four widths, at 100px
+      const box = document.createElement("div"); box.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font-size:100px;letter-spacing:-.03em;line-height:1"; ul.append(box);
+      const names = items.map((it, i) => { const s = document.createElement("span"); s.style.fontWeight = i % 2 ? 320 : 700; s.style.display = "inline-block"; s.innerHTML = it.html; box.append(s, document.createElement("br")); return { ...it, i, s }; });
+      names.forEach((n) => { n.m100 = CUTS.map((c) => { n.s.style.fontStretch = c + "%"; return n.s.getBoundingClientRect().width; }); });
+      box.remove();
+      // pick the number of rows whose letters fill the height
+      let best = null;
+      for (let R = 3; R <= 24; R++) {
+        const fs = V ? clamp(W * 0.105, 34, 64) : (H / R) * 0.95, gap = fs * 0.34, w = names.map((n) => (n.m100[2] * fs) / 100 + gap);
+        // break the list so every row needs about the same letter width (squeezing costs more than opening)
+        const n = names.length;
+        let prev = Array(n + 1).fill(Infinity); prev[0] = 0; const back = [];
+        for (let r = 0; r < R; r++) {
+          const cur = Array(n + 1).fill(Infinity), b = Array(n + 1).fill(0);
+          for (let i = 0; i < n; i++) if (prev[i] < Infinity) for (let j = i + 1, s = -gap; j <= n; j++) { s += w[j - 1]; const k = s / W - 1, c = prev[i] + (k > 0 ? 3 * k * k : k * k); if (c < cur[j]) { cur[j] = c; b[j] = i; } if (s > W * 1.6) break; }
+          back.push(b); prev = cur;
+        }
+        const miss = prev[n] / R;
+        if (!best || miss < best.miss) { const at = [n]; for (let r = R - 1; r >= 0; r--) at.unshift(back[r][at[0]]); best = { fs, gap, miss, at }; }
+      }
+      const { fs, gap, at } = best;
+      rows = at.slice(1).map((e, i) => names.slice(at[i], e));
+      ul.style.fontSize = fs + "px"; ul.classList.add("set");
+      ul.setAttribute("role", "list");
+      ul.replaceChildren(...rows.map((r) => {
+        const d = document.createElement("li"); d.className = "wall__row"; d.setAttribute("role", "presentation");
+        r.forEach((n) => { const s = document.createElement("span"); s.setAttribute("role", "listitem"); s.innerHTML = n.html; s.className = [n.i % 2 ? "thin" : "", n.isNew ? "new" : ""].join(" ").trim(); n.el = s; n.m = n.m100.map((v) => (v * fs) / 100); d.append(s); });
+        return d;
+      }));
+      rows = rows.map((r, i) => ({ names: r, W, gap, el: ul.children[i] }));
+      rows.forEach((r) => {
+        lay(r);
+        const pick = (e) => { const s = e.target.closest("span[role=listitem]"); if (s && r.el.contains(s)) { touched = true; lay(r, r.names.find((n) => n.el === s)); } };
+        r.el.addEventListener("pointerover", pick); r.el.addEventListener("pointerdown", pick);
+        r.el.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") lay(r); });
+      });
+    }
+    let touched = false, shown = false;
+    onLang.push(() => { src.forEach((li) => { if (li.dataset.i18n) { const d = (I18N.html && I18N.html[lang]) || {}; li.innerHTML = lang !== "en" && d[li.dataset.i18n] ? d[li.dataset.i18n] : enHTML[li.dataset.i18n]; } }); build(); });
+    // on phones the list sets its own height, so only the width counts there
+    const keyOf = () => [ul.clientWidth, V ? 0 : ul.clientHeight, V, lang].join();
+    let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { if (keyOf() !== builtFor) build(); }, 120); }).observe(ul);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(build);
+    // the first time it comes into view, a few names open by themselves to show how it works
+    io.observe(sec);
+    sec.addEventListener("enter", () => {
+      if (shown || reduce) return; shown = true;
+      let k = 0; const demo = setInterval(() => { rows.forEach((r) => { if (!touched) lay(r); }); if (touched || ++k > 5 || !rows.length) { clearInterval(demo); return; } const r = rows[(k * 2) % rows.length]; lay(r, r.names[k % r.names.length]); }, 900);
+    });
+  })();
+
+  /* ---------------- method drawings: isometric, and they build themselves when the section arrives ---------------- */
+  (() => {
+    const U = 26, C30 = Math.cos(Math.PI / 6), ease = (k) => 1 - Math.pow(1 - clamp(k, 0, 1), 4);
+    const col = { white: ["#fff", "#E3E8F6", "#C9D1EB"], blue: ["#5A70FF", "#2B45FF", "#1C31CC"], hot: ["#FF7A57", "#FF5226", "#D93C14"], night: ["#25337F", "#0B1340", "#070D2E"], rose: ["#FFDCE4", "#FFB3C2", "#F598AC"], ipe: ["#FFE17F", "#FFCE33", "#E3B011"] };
+    const make = (ox, oy) => {
+      const P = (x, y, z) => `${(ox + (x - y) * C30 * U).toFixed(1)} ${(oy + (x + y) * 0.5 * U - z * U).toFixed(1)}`;
+      const box = (x, y, z, w, d, h, c) => { const [top, left, right] = col[c]; return `<path fill="${left}" d="M${P(x, y + d, z)}L${P(x + w, y + d, z)}L${P(x + w, y + d, z + h)}L${P(x, y + d, z + h)}Z"/><path fill="${right}" d="M${P(x + w, y + d, z)}L${P(x + w, y, z)}L${P(x + w, y, z + h)}L${P(x + w, y + d, z + h)}Z"/><path fill="${top}" d="M${P(x, y, z + h)}L${P(x + w, y, z + h)}L${P(x + w, y + d, z + h)}L${P(x, y + d, z + h)}Z"/>`; };
+      return { box, P };
+    };
+    const DRAW = {
+      icp(k) { // a field of accounts, one stands up
+        const { box } = make(150, 92); let s = "";
+        for (let x = 0; x < 5; x++) for (let y = 0; y < 5; y++) { const hit = x === 3 && y === 2, near = !hit && Math.abs(x - 3) + Math.abs(y - 2) === 1; s += box(x, y, 0, 0.86, 0.86, hit ? 0.2 + 2.7 * ease(k * 1.3 - 0.3) : near ? 0.2 + 0.35 * ease(k * 1.5) : 0.2, hit ? "hot" : "white"); }
+        return s;
+      },
+      joint(k) { // two halves become one block
+        const { box } = make(150, 100), g = 2.1 * (1 - ease(k * 1.15 - 0.15));
+        return box(-0.4, -0.4, 0, 4.8, 4.8, 0.2, "white") + box(0.5, 0.5 - g * 0.6, 0.2, 3, 1.5, 2.4, "blue") + box(0.5, 2 + g * 0.6, 0.2, 3, 1.5, 2.4, "hot") + (k > 0.55 ? box(0.5, 0.5, 2.6 + 1.6 * (1 - ease(k * 2.2 - 1.2)), 3, 3, 0.4, "night") : "");
+      },
+      steps(k) { // a staircase, one step at a time, with somebody at the top
+        const { box, P } = make(150, 104); let s = box(-0.4, -0.4, 0, 4.8, 4.8, 0.2, "white");
+        for (let i = 0; i < 4; i++) { const e = ease(k * 1.8 - i * 0.2); if (e > 0) s += box(0.2, 0.2 + i * 1, 0.2, 3.8, 0.96, (4 - i) * 0.78 * e, i === 0 ? "ipe" : "white"); }
+        const q = clamp(k * 1.6 - 0.35, 0, 1), st = Math.min(3, Math.floor(q * 4)), f = clamp(q * 4 - st, 0, 1), row = 3 - st, hop = q >= 1 ? 0 : Math.sin(Math.PI * f) * 0.5;
+        const [cx, cy] = P(2.1, 0.7 + row, 0.2 + (4 - row) * 0.78 + 0.42 + hop).split(" ");
+        return s + `<circle cx="${cx}" cy="${cy}" r="11" fill="#FF5226" stroke="#0B1340" stroke-width="1.5"/>`;
+      },
+      bars(k) { // one board, both teams' numbers side by side
+        const { box } = make(150, 104); let s = box(-0.4, -0.4, 0, 4.8, 4.8, 0.2, "white"); const h = [[1, 1.5, 2.2, 3], [0.7, 1.2, 1.6, 2.5]];
+        for (let x = 0; x < 4; x++) for (let r = 0; r < 2; r++) { const e = ease(k * 1.7 - x * 0.16 - r * 0.08); if (e > 0) s += box(0.1 + x * 1.05, 0.5 + r * 1.9, 0.2, 0.8, 1.2, h[r][3 - x] * e, r ? "hot" : "blue"); }
+        return s;
+      },
+    };
+    const sec = $("#method"), svgs = $$("[data-iso]", sec), paint = (k) => svgs.forEach((s, i) => { s.innerHTML = DRAW[s.dataset.iso](clamp(k - i * 0.12, 0, 1)); });
+    let raf = 0;
+    const play = (list) => { cancelAnimationFrame(raf); const t0 = performance.now(); (function f(now) { const k = (now - t0) / 1500; list.forEach((s) => { const i = svgs.indexOf(s); s.innerHTML = DRAW[s.dataset.iso](clamp(k - (list.length > 1 ? i * 0.12 : 0), 0, 1)); }); if (k < 1.5) raf = requestAnimationFrame(f); })(t0); };
+    paint(2);
     if (reduce) return;
-    setInterval(() => {
-      if (!isVis()) return;
-      $$(".lit", sec).forEach((x) => x.classList.remove("lit"));
-      pickOne(V ? $$("span", lanesEl) : src).classList.add("lit");
-    }, 900);
+    io.observe(sec); let done = false;
+    sec.addEventListener("enter", () => { if (!done) { done = true; play(svgs); } });
+    svgs.forEach((s) => s.parentElement.addEventListener("pointerenter", () => { if (done && !coarse) play([s]); }));
+  })();
+
+  /* ---------------- Metrix diagrams: the same nodes and lines as the partner map ---------------- */
+  (() => {
+    const FLOWS = {
+      entry: { n: { hq: ["HQ", 0.09, 0.5], br: ["Brazil entity", 0.42, 0.5, "core"], a: ["legal", 0.84, 0.16], b: ["banking", 0.84, 0.5], c: ["people", 0.84, 0.84] }, l: ["hq>br", "br>a", "br>b", "br>c"] },
+      gtm: { n: { i: ["ICP", 0.1, 0.27], p: ["partners", 0.48, 0.27], k: ["KOLs", 0.89, 0.27], s: ["pipeline", 0.48, 0.8, "core"] }, l: ["i>p", "p>k", "k>s", "s>i"] },
+      local: { n: { e: ["EN", 0.07, 0.5], p: ["PT-BR", 0.41, 0.25, "core"], s: ["ES-LATAM", 0.41, 0.75, "core"], a: ["tone", 0.87, 0.16], b: ["proof", 0.87, 0.5], c: ["price", 0.87, 0.84] }, l: ["e>p", "e>s", "p>a", "p>b", "p>c", "s>a", "s>b", "s>c"] },
+      ops: { n: { c: ["CRM", 0.1, 0.25], l: ["listening", 0.46, 0.25], o: ["omnichannel", 0.84, 0.25], g: ["governance", 0.46, 0.8, "core"] }, l: ["c>l", "l>o", "g>c", "g>l", "g>o"] },
+    };
+    const svgs = $$("[data-flow]"), m = document.createElement("canvas").getContext("2d");
+    const say = (w) => t("mx." + w) || w;
+    function draw() {
+      const W = V ? 340 : 640, H = V ? 220 : 226, fs = V ? 14 : 18, ph = V ? 34 : 46;
+      m.font = `620 ${fs}px Archivo, sans-serif`;
+      svgs.forEach((svg) => {
+        const F = FLOWS[svg.dataset.flow], N = {};
+        for (const [id, [w, x, y, kind]] of Object.entries(F.n)) { const s = say(w), bw = m.measureText(s).width + (V ? 22 : 34); N[id] = { s, kind, bw, x: clamp(x * W, bw / 2 + 1, W - bw / 2 - 1), y: y * H }; }
+        const lines = F.l.map((k, i) => {
+          const [a, b] = k.split(">").map((q) => N[q]), up = Math.abs(a.y - b.y) > ph && Math.abs(a.x - b.x) < Math.max(a.bw, b.bw) / 2 + 30;
+          let d;
+          if (up) { const y1 = a.y + Math.sign(b.y - a.y) * ph / 2, y2 = b.y - Math.sign(b.y - a.y) * ph / 2, my = (y1 + y2) / 2; d = `M${a.x} ${y1}C${a.x} ${my} ${b.x} ${my} ${b.x} ${y2}`; }
+          else if (svg.dataset.flow !== "entry" && svg.dataset.flow !== "local" && Math.abs(a.y - b.y) > ph) { // around the corner
+            const core = a.kind ? a : b, other = a.kind ? b : a, sx = Math.sign(other.x - core.x), p1 = [core.x + sx * core.bw / 2, core.y], p2 = [other.x, other.y + ph / 2];
+            const [s, e] = a.kind ? [p1, p2] : [p2, p1]; d = `M${s.join(" ")}Q${other.x} ${core.y} ${e.join(" ")}`;
+          } else { const sx = Math.sign(b.x - a.x), x1 = a.x + sx * a.bw / 2, x2 = b.x - sx * b.bw / 2, mx = (x1 + x2) / 2; d = `M${x1} ${a.y}C${mx} ${a.y} ${mx} ${b.y} ${x2} ${b.y}`; }
+          return `<path d="${d}"/>` + (reduce ? "" : `<circle r="${V ? 3.5 : 5}"><animateMotion dur="2.6s" begin="${(-i * 0.7).toFixed(1)}s" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines=".45 0 .35 1" path="${d}"/></circle>`);
+        }).join("");
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.innerHTML = lines + Object.values(N).map((n) => `<g${n.kind ? ' class="core"' : ""}><rect x="${n.x - n.bw / 2}" y="${n.y - ph / 2}" width="${n.bw}" height="${ph}" rx="${V ? 7 : 9}"/><text x="${n.x}" y="${n.y}" font-size="${fs}">${n.s}</text></g>`).join("");
+      });
+    }
+    onLang.push(draw);
+    if (VQ.addEventListener) VQ.addEventListener("change", () => requestAnimationFrame(draw));
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
   })();
 
   /* ---------------- Metrix tabs ---------------- */
@@ -559,16 +971,6 @@
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]; select(n); n.focus(); }
       });
     });
-  })();
-
-  /* ---------------- contact tunnel ---------------- */
-  (() => {
-    const g = $("#tunnel"); let html = "";
-    for (let i = 0; i < 14; i++) { const r = 20 + i * i * 1.45; html += `<rect x="${300 - r}" y="${300 - r}" width="${r * 2}" height="${r * 2}" opacity="${(1 - i / 16).toFixed(2)}" stroke-width="1"/>`; }
-    for (let i = 0; i < 4; i++) { const a = [[0, 0], [600, 0], [600, 600], [0, 600]][i]; html += `<line x1="300" y1="300" x2="${a[0]}" y2="${a[1]}" stroke-dasharray="2 5"/>`; }
-    html += `<circle cx="300" cy="300" r="5" fill="#FF4F1F" stroke="none"/>`;
-    g.innerHTML = html;
-    if (!reduce) { let a = 0; const sec = $("#contact"), isVis = watch(sec); const f = () => { if (isVis()) { a += 0.08; g.setAttribute("transform", `rotate(${a} 300 300)`); } requestAnimationFrame(f); }; requestAnimationFrame(f); }
   })();
 
   /* ---------------- synth: scales, roots and waveforms ---------------- */
@@ -605,7 +1007,7 @@
     selWave.addEventListener("change", () => { wave = selWave.value; remember(); note(0, 0.6); });
 
     let ac = null, an = null, master = null;
-    const c = $("#scope"), ctx = c.getContext("2d"), isVis = watch(c);
+    const c = $("#scope"), ctx = c.getContext("2d"), isVis = watch($("#offline"));
     function audio() {
       if (ac) return ac;
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
@@ -650,22 +1052,24 @@
     }
     $("#scaleRun").addEventListener("click", runScale);
     $("#chord").addEventListener("click", () => { [0, 2, 4, 6].forEach((i, k) => setTimeout(() => play(i, 2.2), k * 70)); });
+    // the wave runs across the whole section, behind the synth, with a trail of what was just played
+    const trail = []; let beat = 0;
     function scope(now) {
       if (isVis()) {
-        const { w, h } = fitCanvas(c);
-        ctx.fillStyle = "#0F0F0D"; ctx.fillRect(0, 0, w, h);
-        ctx.strokeStyle = "rgba(241,239,232,.1)"; ctx.lineWidth = 1;
-        for (let x = 0; x < w; x += w / 12) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
-        for (let y = 0; y < h; y += h / 6) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-        ctx.strokeStyle = "#FF4F1F"; ctx.lineWidth = Math.max(1.5, w / 500); ctx.beginPath();
-        if (an) {
-          const buf = new Uint8Array(an.fftSize); an.getByteTimeDomainData(buf);
-          for (let i = 0; i < buf.length; i++) { const x = i / buf.length * w, y = h / 2 + (buf[i] - 128) / 128 * h * 0.9; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-        } else {
-          const tt = reduce ? 0 : now / 1000;
-          for (let i = 0; i <= 200; i++) { const x = i / 200 * w, y = h / 2 + Math.sin(i / 200 * Math.PI * 6 + tt * 2) * h * 0.06; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+        const { w, h, dpr } = fitCanvas(c), N = 180, tt = reduce ? 0 : now / 1000, line = new Float32Array(N + 1);
+        ctx.clearRect(0, 0, w, h);
+        let loud = 0;
+        if (an) { const buf = new Uint8Array(an.fftSize); an.getByteTimeDomainData(buf); for (let i = 0; i <= N; i++) { line[i] = (buf[Math.min(buf.length - 1, Math.floor((i / N) * buf.length * 0.6))] - 128) / 128; loud = Math.max(loud, Math.abs(line[i])); } }
+        const calm = Math.max(0, 1 - loud * 9);
+        for (let i = 0; i <= N; i++) { const x = i / N; line[i] = line[i] * 1.25 + calm * 0.085 * Math.sin(x * 11 + tt * 0.9) * Math.sin(x * 3.1 - tt * 0.35 + 1); }
+        if (++beat % 3 === 0 || !trail.length) { trail.unshift(line); if (trail.length > 16) trail.pop(); } else trail[0] = line;
+        for (let k = trail.length - 1; k >= 0; k--) {
+          const l = trail[k], y0 = h * 0.885 - k * h * 0.034;
+          ctx.strokeStyle = k ? `rgba(11,19,64,${(0.34 * (1 - k / 17)).toFixed(3)})` : "#FF5226"; ctx.lineWidth = (k ? 1.2 : 3) * dpr;
+          ctx.beginPath();
+          for (let i = 0; i <= N; i++) { const X = (i / N) * w, Y = y0 + l[i] * h * 0.5; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+          ctx.stroke();
         }
-        ctx.stroke();
       }
       requestAnimationFrame(scope);
     }
@@ -1307,7 +1711,7 @@
         $("small", li).textContent = `${desc} · ${money(ROLES[r].sal)}${r === "agent" ? L.compute : L.salary}`;
         const b = $("button", li); b.textContent = `${r === "agent" ? L.deploy : L.hireBtn} ${money(f)}`; b.disabled = s.cash < f;
       });
-      $g("gHireH").textContent = s.pj.autohr ? L.hireAuto : L.hire;
+      $g("gHireH").textContent = s.pj.autohr ? L.hireAuto : L.hire; $g("gHireH").hidden = !$("li:not([hidden])", hireEl); // no title over an empty list
       $g("gCta").hidden = !(s.pj.partner || s.phase >= 1 || s.cust >= 60);
       const items = [];
       if (s.phase < 3 && s.cust >= TAM[s.phase] * 0.4) items.push({ id: "market", name: fill(L.comp.market, { m: L.markets[s.phase + 1] }), desc: s.partners >= 1 ? L.comp.marketP : L.comp.marketD, cost: marketCost() });
@@ -1342,12 +1746,13 @@
     function save() { s.t = Date.now(); store.set(KEY, JSON.stringify(s)); }
     onLang.push(labels);
     milestones();
+    const gameSeen = watch($("#eng"));
     let last = performance.now();
     setInterval(() => {
       const now = performance.now(); let dt = Math.min(7200, (now - last) / 1000); last = now;
       const vis = dt;
       while (dt > 1) { step(1); dt -= 1; }
-      step(dt); events(Math.min(vis, 1)); milestones(); render(Math.min(vis, 1));
+      step(dt); events(Math.min(vis, 1)); milestones(); if (gameSeen() !== false) render(Math.min(vis, 1));
     }, 200);
     setInterval(save, 5000);
     addEventListener("pagehide", save);
@@ -1359,10 +1764,10 @@
     const term = $("#term"), out = $("#termOut"), form = $("#termForm"), input = $("#termInput"), opener = $("#termOpen");
     let lastFocus = null; const hist = []; let hi = 0;
     const print = (s, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; d.innerHTML = s; out.appendChild(d); out.scrollTop = out.scrollHeight; };
-    const sections = { hello: "hello", now: "now", agent: "agent", slop: "slop", ai: "slop", records: "records", path: "path", brands: "brands", method: "method", metrix: "metrix", offline: "offline", music: "offline", play: "play", game: "play", contact: "contact" };
+    const sections = { hello: "hello", now: "now", agent: "agent", slop: "slop", ai: "slop", records: "records", path: "path", career: "path", brands: "brands", method: "method", metrix: "metrix", offline: "offline", music: "offline", play: "play", game: "play", contact: "contact" };
     const esc = (v) => v.replace(/[<>&]/g, (m) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m]));
     const cmds = {
-      help: () => print(t("term.helpHead") + "\n" + t("term.help").filter(([c]) => !V || !/^(play|music)/.test(c)).map(([c, d]) => `  <span class="c">${esc(c.padEnd(17))}</span>${V ? d.replace("offline, ", "") : d}`).join("\n")),
+      help: () => print(t("term.helpHead") + "\n" + t("term.help").filter(([c]) => !V || !/^(play|music)/.test(c)).map(([c, d]) => `  <span class="c">${esc(c.padEnd(17))}</span>${V ? d.replace("music, ", "") : d}`).join("\n")),
       whoami: () => print(t("term.whoami")),
       now: () => print(t("term.now")),
       records: () => { const r = t("term.records"); print(["2×", "US$1.4M+", "B2W · AT&T", "US$250K", "US$12.13M"].map((k, i) => `<span class="g">${k}</span>  ${r[i]}`).join("\n")); },
@@ -1385,7 +1790,7 @@ spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" targe
       goto: (a) => { const id = sections[(a || "").trim().toLowerCase()]; if (!id || !$("#" + id).offsetWidth) return print(t("term.unknown"), "d"); close(); goTo($("#" + id)); },
       slop: () => print(esc(slopParts().map((p) => p[0]).join("")), "d"),
       lang: (a) => { const l = (a || "").trim().toLowerCase().slice(0, 2); if (!LANGS.includes(l)) return print(t("term.langBad"), "d"); applyLang(l, true); print(t("term.lang"), "g"); },
-      game: () => { print(t("term.game"), "g"); setTimeout(() => { close(); goTo($("#play")); setTimeout(() => $("#game").focus({ preventScroll: true }), reduce ? 0 : 700); }, 300); },
+      game: () => { print(t("term.game"), "g"); setTimeout(() => { close(); goTo($("#play")); setTimeout(() => $('[data-a="call"]').focus({ preventScroll: true }), reduce ? 0 : 700); }, 300); },
     };
     cmds.cd = cmds.goto; cmds.cv = cmds.records; cmds.music = cmds.play;
     function open() {
@@ -1396,12 +1801,11 @@ spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" targe
     function close() { term.hidden = true; (lastFocus || opener).focus({ preventScroll: true }); }
     opener.addEventListener("click", open);
     $("#termClose").addEventListener("click", close);
-    $("#termDot").addEventListener("click", close);
     addEventListener("keydown", (e) => {
       const t = e.target;
       if (e.key === "/" && term.hidden && !$("dialog[open]") && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) { e.preventDefault(); open(); }
       else if (e.key === "Escape" && !term.hidden) close();
-      else if (!term.hidden && e.key === "Tab") { e.preventDefault(); const f = [input, $("#termDot"), $("#termClose")]; f[(f.indexOf(document.activeElement) + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
+      else if (!term.hidden && e.key === "Tab") { e.preventDefault(); const f = [input, $("#termClose")]; f[(f.indexOf(document.activeElement) + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
     });
     input.addEventListener("keydown", (e) => {
       if (e.key === "ArrowUp" && hist.length) { e.preventDefault(); hi = Math.max(0, hi - 1); input.value = hist[hi]; }
@@ -1413,7 +1817,8 @@ spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" targe
       hist.push(v); hi = hist.length;
       print(`<span class="c">$</span> ${esc(v)}`);
       const [c0, ...rest] = v.split(/\s+/); const fn = Object.prototype.hasOwnProperty.call(cmds, c0.toLowerCase()) ? cmds[c0.toLowerCase()] : null;
-      fn ? fn(rest.join(" ")) : print(t("term.notfound").replace("{x}", esc(c0)), "d");
+      // a section name on its own works too
+      fn ? fn(rest.join(" ")) : sections[c0.toLowerCase()] ? cmds.goto(c0) : print(t("term.notfound").replace("{x}", esc(c0)), "d");
     });
   })();
   /* ---------------- contact form (POST /api/contact, sent by the Worker through Resend) ---------------- */
@@ -1484,4 +1889,10 @@ spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" targe
     });
   })();
   applyLang(lang, false);
+  // the web font changes every width: set the headings, the strip and the stops again
+  if (document.fonts && document.fonts.ready) {
+    const again = () => { setLines(); lockBoard(); if (!V) sizeClips(); anchor(); onScroll(); };
+    document.fonts.ready.then(again);
+    if (document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", again);
+  }
 })();
