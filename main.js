@@ -14,6 +14,9 @@
   const pickLang = () => {
     const q = new URLSearchParams(location.search).get("lang");
     if (LANGS.includes(q)) return q;
+    // /es/ and /pt/ are their own pages; only the root follows the reader's language
+    const own = location.pathname.split("/")[1];
+    if (LANGS.includes(own)) return own;
     const saved = store.get("rp-lang");
     if (LANGS.includes(saved)) return saved;
     const nav = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en"]).map((l) => String(l).slice(0, 2).toLowerCase());
@@ -22,14 +25,18 @@
   let lang = pickLang();
   const t = (k) => { const d = I18N.js[lang] || {}; return k in d ? d[k] : I18N.js.en[k]; };
   const fmtNum = (n) => n.toLocaleString(t("locale"));
-  // English source text comes from the page itself
-  const enHTML = {}, enAttr = {};
+  // English source text comes from the page itself, or from en.js on /es/ and /pt/
+  const EN = window.RP_EN || { html: {}, attr: {} };
+  const enHTML = { ...EN.html }, enAttr = { ...EN.attr };
   $$("[data-i18n]").forEach((el) => { enHTML[el.dataset.i18n] ??= el.innerHTML; });
   $$("[data-i18n-attr]").forEach((el) => el.dataset.i18nAttr.split(";").forEach((pair) => { const [a, k] = pair.split(":"); enAttr[k] ??= el.getAttribute(a); }));
   const onLang = [];
   function applyLang(next, save) {
     lang = LANGS.includes(next) ? next : "en";
-    if (save) store.set("rp-lang", lang);
+    if (save) {
+      store.set("rp-lang", lang);
+      try { history.replaceState(null, "", (lang === "en" ? "/" : `/${lang}/`) + location.hash); } catch {}
+    }
     const d = (I18N.html && I18N.html[lang]) || {};
     const tr = (k, fallback) => (lang !== "en" && k in d ? d[k] : fallback);
     document.documentElement.lang = lang === "pt" ? "pt-BR" : lang;

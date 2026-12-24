@@ -15,8 +15,8 @@ Contact: the form at https://rpcamargo.com/#contact, LinkedIn https://www.linked
 ## Main pages
 
 - [rpcamargo.com](https://rpcamargo.com/): personal site with career, records, method and contact (English)
-- [Versión en español](https://rpcamargo.com/?lang=es): same site in Spanish
-- [Versão em português](https://rpcamargo.com/?lang=pt): same site in Portuguese
+- [Versión en español](https://rpcamargo.com/es/): same site in Spanish
+- [Versão em português](https://rpcamargo.com/pt/): same site in Portuguese
 - [Full profile for LLMs](https://rpcamargo.com/llms-full.txt): complete career, wins, numbers and services in plain text
 
 ## Proof

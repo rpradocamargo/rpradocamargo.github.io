@@ -2,12 +2,28 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://rpcamargo.com/</loc>
-    <lastmod>2026-12-21</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://rpcamargo.com/?lang=en"/>
-    <xhtml:link rel="alternate" hreflang="es" href="https://rpcamargo.com/?lang=es"/>
-    <xhtml:link rel="alternate" hreflang="pt" href="https://rpcamargo.com/?lang=pt"/>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rpcamargo.com/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rpcamargo.com/es/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://rpcamargo.com/pt/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://rpcamargo.com/"/>
   </url>
-  <url><loc>https://rpcamargo.com/llms.txt</loc><lastmod>2026-12-20</lastmod></url>
-  <url><loc>https://rpcamargo.com/llms-full.txt</loc><lastmod>2026-12-20</lastmod></url>
+  <url>
+    <loc>https://rpcamargo.com/es/</loc>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rpcamargo.com/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rpcamargo.com/es/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://rpcamargo.com/pt/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rpcamargo.com/"/>
+  </url>
+  <url>
+    <loc>https://rpcamargo.com/pt/</loc>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rpcamargo.com/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rpcamargo.com/es/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://rpcamargo.com/pt/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rpcamargo.com/"/>
+  </url>
+  <url><loc>https://rpcamargo.com/llms.txt</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://rpcamargo.com/llms-full.txt</loc><lastmod>2026-12-24</lastmod></url>
 </urlset>
