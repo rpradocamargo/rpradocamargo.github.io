@@ -31,11 +31,12 @@
   $$("[data-i18n]").forEach((el) => { enHTML[el.dataset.i18n] ??= el.innerHTML; });
   $$("[data-i18n-attr]").forEach((el) => el.dataset.i18nAttr.split(";").forEach((pair) => { const [a, k] = pair.split(":"); enAttr[k] ??= el.getAttribute(a); }));
   const onLang = [];
+  const withService = () => { const v = new URLSearchParams(location.search).get("service"); return v ? "?service=" + encodeURIComponent(v) : ""; };
   function applyLang(next, save) {
     lang = LANGS.includes(next) ? next : "en";
     if (save) {
       store.set("rp-lang", lang);
-      try { history.replaceState(null, "", (lang === "en" ? "/" : `/${lang}/`) + location.hash); } catch {}
+      try { history.replaceState(null, "", (lang === "en" ? "/" : `/${lang}/`) + withService() + location.hash); } catch {}
     }
     const d = (I18N.html && I18N.html[lang]) || {};
     const tr = (k, fallback) => (lang !== "en" && k in d ? d[k] : fallback);
@@ -70,7 +71,7 @@
   const tl = $("#timeline");
   const renderTimeline = () => {
     const txt = t("roles");
-    tl.innerHTML = roles.map(([y, co, ro, now], i) => `<li><span class="tl__yr">${y}</span><i class="tl__node"></i><div class="tl__card">${now ? `<span class="tl__badge">${t("tl.now")}</span>` : ""}<p class="tl__co">${co}</p><p class="tl__ro">${ro}</p><p class="tl__tx">${txt[i][0]}</p><p class="tl__pl">${txt[i][1]}</p></div></li>`).join("");
+    tl.innerHTML = roles.map(([y, co, ro, now], i) => `<li><span class="tl__yr">${y}</span><i class="tl__node"></i><div class="tl__card"><p class="tl__co">${co}</p><p class="tl__ro">${ro}${now ? `, ${t("tl.now")}` : ""}</p>${txt[i][0] ? `<p class="tl__tx">${txt[i][0]}</p>` : ""}<p class="tl__pl">${txt[i][1]}</p></div></li>`).join("");
   };
   onLang.push(renderTimeline);
 
@@ -393,13 +394,6 @@
   }
   onLang.unshift(setLines);
 
-  /* ---------------- time in São Paulo ---------------- */
-  (() => {
-    const el = $("#spTime"), f = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
-    const paint = () => { const now = f.format(new Date()), h = +now.slice(0, 2); el.textContent = t(h >= 8 && h < 19 ? "time.day" : h >= 19 && h < 23 ? "time.eve" : "time.night").replace("{t}", now); };
-    onLang.push(paint); setInterval(paint, 15000);
-  })();
-
   /* ---------------- the name answers the pointer ----------------
      Letters near the pointer open to the widest cut, the rest narrow to make room. */
   (() => {
@@ -514,16 +508,6 @@
     for (let la = -75; la <= 75; la += 15) grid.push(Array.from({ length: 91 }, (_, i) => vec(la, -180 + i * 4)));
     const cities = Object.entries(CITIES).map(([n, ll]) => ({ n, v: vec(...ll) }));
     const st = { lon: o.lon, lat: o.lat, cx: 0, cy: 0, s: 1 };
-    let sprite = null, spriteS = 0;
-    const body = (s, K) => {
-      if (sprite && Math.abs(spriteS - s) < 0.5) return sprite;
-      const n = Math.ceil(s * 2.44), m = s * 1.22, x = (sprite = document.createElement("canvas")).getContext("2d"); sprite.width = sprite.height = n; spriteS = s;
-      let g = x.createRadialGradient(m, m, s * 0.96, m, m, m); g.addColorStop(0, K.glow); g.addColorStop(0.35, K.glow2); g.addColorStop(1, "rgba(43,69,255,0)");
-      x.fillStyle = g; x.beginPath(); x.arc(m, m, m, 0, 7); x.fill();
-      g = x.createRadialGradient(m + s * 0.45, m - s * 0.5, s * 0.1, m, m, s); g.addColorStop(0, K.ball[0]); g.addColorStop(1, K.ball[1]);
-      x.fillStyle = g; x.beginPath(); x.arc(m, m, s, 0, 7); x.fill();
-      return sprite;
-    };
     let born = 0, cl, sl, cp, sp;
     const P = (v) => { const a = v[0] * cl + v[1] * sl; return [v[1] * cl - v[0] * sl, sp * a - cp * v[2], sp * v[2] + cp * a]; };
     const seen = (p) => p[2] > 0 || p[0] * p[0] + p[1] * p[1] > 1;
@@ -542,7 +526,7 @@
       cl = Math.cos(st.lon * R); sl = Math.sin(st.lon * R); cp = Math.cos(st.lat * R); sp = Math.sin(st.lat * R);
       ctx.clearRect(0, 0, w, h); ctx.lineJoin = ctx.lineCap = "round";
       const { cx, cy, s } = st, K = o.ink;
-      if (K.ball) ctx.drawImage(body(s, K), Math.round(cx - s * 1.22), Math.round(cy - s * 1.22));
+      if (K.ball) { ctx.fillStyle = K.ball; ctx.beginPath(); ctx.arc(cx, cy, s, 0, 7); ctx.fill(); }
       const stroke = (style, lw) => { ctx.strokeStyle = style; ctx.lineWidth = lw * dpr; ctx.stroke(); };
       if (K.back) { ctx.beginPath(); land.coast.forEach((r) => path(r, false)); stroke(K.back, 1); }
       ctx.beginPath(); grid.forEach((l) => path(l, true)); stroke(K.grid, 1);
@@ -598,23 +582,18 @@
       if (isVis() !== false && c.offsetWidth) { if (o.move) o.move(st, dt, now); draw(now); }
       requestAnimationFrame(loop);
     })(last);
-    st.at = (x, y) => { // screen point to latitude and longitude
-      const dpr = c.width / c.clientWidth, X = (x * dpr - st.cx) / st.s, Y = (y * dpr - st.cy) / st.s, q = X * X + Y * Y; if (q > 1) return null;
-      const Z = Math.sqrt(1 - q), p0 = st.lat * R, z = Math.sin(p0) * Z - Math.cos(p0) * Y, a = Math.cos(p0) * Z + Math.sin(p0) * Y;
-      return [Math.asin(clamp(z, -1, 1)) / R, ((st.lon + Math.atan2(X, a) / R + 540) % 360) - 180];
-    };
     return st;
   }
 
   (() => { // hello: sways around Latin America; let go of it and it swings back
-    const c = $("#globe"), ll = $("#globeLL"), hint = $("#globeHint"), LON = -52, LAT = -4;
+    const c = $("#globe"), LON = -52, LAT = -4;
     let drag = null, vx = 0, vy = 0, free = -1e9;
-    const avoid = keepClear(c, ".hello__ln, .hello__sub, .actions, .facts, .hello__scroll, .hello__drag, .bar");
+    const avoid = keepClear(c, ".hello__ln, .hello__role, .hello__sub, .hello .actions, .bar");
     const st = Earth(c, {
       lon: LON - 60, lat: LAT, step: 2.7, dot: 1.9, coastW: 1.2, lift: 0.32, font: 13, avoid,
       pairs: Object.keys(CITIES).filter((n) => n !== "São Paulo").map((n) => ["São Paulo", n]),
       place: (w, h) => (V ? [w / 2, h - w * 0.2, w * 0.56] : [w - Math.min(w * 0.3, h * 0.55), h * 0.5, Math.min(w * 0.315, h * 0.47)]),
-      ink: { glow: "rgba(67,97,255,.6)", glow2: "rgba(43,69,255,.24)", ball: ["#20329B", "#0E184F"], back: "rgba(160,178,255,.13)", grid: "rgba(160,178,255,.15)", rim: "rgba(190,203,255,.75)", dots: ["rgba(142,163,255,.4)", "rgba(152,172,255,.62)", "rgba(168,186,255,.85)"], coast: "rgba(222,230,255,.8)", arc: "rgba(255,82,38,.55)", light: "#FFB59E", home: "#FF5226", city: "#fff", halo: "rgba(17,28,92,.85)" },
+      ink: { ball: "#16236E", back: "rgba(160,178,255,.13)", grid: "rgba(160,178,255,.15)", rim: "rgba(190,203,255,.75)", dots: ["rgba(142,163,255,.4)", "rgba(152,172,255,.62)", "rgba(168,186,255,.85)"], coast: "rgba(222,230,255,.8)", arc: "rgba(255,82,38,.55)", light: "#FFB59E", home: "#FF5226", city: "#fff", halo: "rgba(17,28,92,.85)" },
       move(s, dt, now) {
         if (drag) return;
         if (Math.abs(vx) + Math.abs(vy) > 0.002) { s.lon += vx * dt; s.lat = clamp(s.lat + vy * dt, -75, 75); const f = Math.pow(0.95, dt / 16); vx *= f; vy *= f; free = now; return; }
@@ -623,11 +602,8 @@
         s.lon += off * (reduce ? 1 : k); s.lat += (LAT - s.lat) * k;
       },
     });
-    c.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, t: performance.now() }; vx = vy = 0; c.setPointerCapture(e.pointerId); hint.classList.add("off"); });
+    c.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, t: performance.now() }; vx = vy = 0; c.setPointerCapture(e.pointerId); });
     c.addEventListener("pointermove", (e) => {
-      const r = c.getBoundingClientRect(), at = st.at(e.clientX - r.left, e.clientY - r.top);
-      ll.classList.toggle("on", !!at && !coarse);
-      if (at) { ll.textContent = `${Math.abs(at[0]).toFixed(1)}° ${at[0] < 0 ? "S" : "N"}  ${Math.abs(at[1]).toFixed(1)}° ${at[1] < 0 ? "W" : "E"}`; ll.style.transform = `translate(${e.clientX - r.left + 16}px,${e.clientY - r.top + 18}px)`; }
       if (!drag) return;
       const now = performance.now(), dt = Math.max(8, now - drag.t), k = 0.28, dx = -(e.clientX - drag.x) * k, dy = (e.clientY - drag.y) * k;
       st.lon += dx; if (!V) st.lat = clamp(st.lat + dy, -75, 75);
@@ -635,14 +611,13 @@
     });
     const end = () => { if (drag && performance.now() - drag.t > 80) vx = vy = 0; if (reduce) vx = vy = 0; drag = null; free = performance.now(); };
     c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
-    c.addEventListener("pointerleave", () => ll.classList.remove("on"));
   })();
 
   (() => { // contact: the same routes, now flying in
     let mx = 0, my = 0;
     if (!coarse && !reduce) $("#contact").addEventListener("pointermove", (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; }, { passive: true });
     Earth($("#latam"), {
-      lon: -58, lat: -14, step: 1.5, dot: 3, coastW: 2, lift: 0.22, font: 15, names: () => !V, avoid: keepClear($("#latam"), ".contact__title, .contact .lede, .contact__time, .links, .social, .contact__foot, .bar"),
+      lon: -58, lat: -14, step: 1.5, dot: 3, coastW: 2, lift: 0.22, font: 15, names: () => !V, avoid: keepClear($("#latam"), ".contact__title, .contact .lede, .contact .actions, .social, .contact__foot, .bar"),
       pairs: [["New York", "São Paulo"], ["Miami", "Bogotá"], ["London", "São Paulo"], ["Madrid", "Buenos Aires"], ["Lisbon", "Rio de Janeiro"], ["Prague", "São Paulo"], ["Singapore", "São Paulo"], ["Dubai", "São Paulo"], ["Madrid", "Mexico City"], ["Miami", "Lima"], ["New York", "Santiago"], ["London", "Bogotá"]],
       place: (w, h) => (V ? [w * 0.5, h * 0.62, w * 1.05] : [w * 0.76, h * 0.5, h * 0.92]),
       ink: { grid: "rgba(11,19,64,.16)", dots: ["rgba(11,19,64,.3)", "rgba(11,19,64,.42)", "rgba(11,19,64,.5)"], coast: "rgba(11,19,64,.95)", arc: "rgba(255,255,255,.6)", light: "#fff", home: "#fff", city: "#0B1340", halo: "rgba(255,82,38,.92)" },
@@ -686,7 +661,7 @@
     const svg = $("#net"), links = $("#netLinks"), isVis = watch(svg), NS = "http://www.w3.org/2000/svg";
     const nodes = $$(".node", svg).map((el, i) => ({ el, hx: +el.dataset.x, hy: +el.dataset.y, x: +el.dataset.x, y: +el.dataset.y, vx: 0, vy: 0, i, core: el.classList.contains("node--core") }));
     const core = nodes.find((n) => n.core), rest = nodes.filter((n) => !n.core);
-    rest.forEach((n) => { n.line = document.createElementNS(NS, "path"); n.dot = document.createElementNS(NS, "circle"); n.dot.setAttribute("r", 5); n.dot.setAttribute("class", "pulse"); links.append(n.line, n.dot); });
+    rest.forEach((n) => { n.line = document.createElementNS(NS, "path"); links.append(n.line); });
     const fitBoxes = () => rest.forEach((n) => { const w = $("text", n.el).getComputedTextLength() + 36, r = $("rect", n.el), h = V ? 54 : 46; r.setAttribute("x", -w / 2); r.setAttribute("y", -h / 2); r.setAttribute("width", w); r.setAttribute("height", h); r.setAttribute("rx", 9); });
     onLang.push(fitBoxes);
     if (document.fonts && document.fonts.addEventListener) { document.fonts.ready.then(fitBoxes); document.fonts.addEventListener("loadingdone", fitBoxes); }
@@ -715,12 +690,10 @@
       const T = now / 1000, frames = clamp((now - last) / 16.7, 0, 12), n = Math.ceil(frames); last = now;
       for (let i = 0; i < n; i++) step(T, frames / n);
       nodes.forEach((n) => n.el.setAttribute("transform", `translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`));
-      rest.forEach((n, i) => {
+      rest.forEach((n) => {
         // the line sags towards where the node came from
         const bx = (core.x + n.x) / 2 - n.vx * 5, by = (core.y + n.y) / 2 - n.vy * 5;
         n.line.setAttribute("d", `M${core.x.toFixed(1)} ${core.y.toFixed(1)}Q${bx.toFixed(1)} ${by.toFixed(1)} ${n.x.toFixed(1)} ${n.y.toFixed(1)}`);
-        const f = reduce ? 0.6 : (T * 0.28 + i * 0.29) % 1, a = (1 - f) * (1 - f), b = 2 * f * (1 - f), c = f * f;
-        n.dot.setAttribute("cx", (a * core.x + b * bx + c * n.x).toFixed(1)); n.dot.setAttribute("cy", (a * core.y + b * by + c * n.y).toFixed(1));
       });
     }
     tick(0);
@@ -729,44 +702,27 @@
 
   /* ---------------- AI agent replay ---------------- */
   (() => {
-    const log = $("#agentLog"), pipe = $("#agentPipe"), day = $("#agentDay"), bar = $("#agentBar"), spark = $("#agentSpark"), status = $("#agentStatus");
-    const chans = Object.fromEntries($$("#channels li").map((li) => [li.dataset.ch, { li, n: 0, s: $("span", li) }]));
-    const names = Object.keys(chans);
-    let timer = 0, running = false, ran = false, state = "idle";
-    onLang.push(() => { status.textContent = t("agent." + state); if (!ran) day.textContent = `${t("agent.day")} 00 / 30`; });
-    const pad = (n, l = 4) => String(n).padStart(l, "0");
-    function line(html) {
-      const p = document.createElement("p"); p.innerHTML = html; log.appendChild(p);
-      while (log.children.length > 14) log.removeChild(log.firstChild);
-    }
+    const log = $("#agentLog"), pipe = $("#agentPipe"), day = $("#agentDay"), spark = $("#agentSpark");
+    const names = { whatsapp: "WhatsApp", telegram: "Telegram", email: "Email", linkedin: "LinkedIn", webchat: "Webchat" }, keys = Object.keys(names), DAYS = 30;
+    const cap = (v) => v[0].toUpperCase() + v.slice(1);
+    let timer = 0, running = false, ran = false, today = 0;
+    const showDay = () => { day.textContent = `${t("agent.day")} ${today} ${t("agent.of")} ${DAYS}`; };
+    onLang.push(showDay);
     function run() {
-      clearInterval(timer); running = true; ran = true; log.innerHTML = "";
-      names.forEach((k) => { chans[k].n = 0; chans[k].s.textContent = "0"; chans[k].li.classList.remove("hot"); });
-      state = "running"; status.textContent = t("agent.running"); status.classList.add("live");
-      line(`<span class="t">00:00</span> <span class="g">agent</span> ${t("agent.loaded")}`);
-      line(`<span class="t">00:00</span> <span class="g">agent</span> ${t("agent.armed")} ${names.join(", ")}`);
-      const total = 250000, steps = 30 * 6; let i = 0; const pts = [];
-      const tickMs = reduce ? 1 : 55;
+      clearInterval(timer); running = ran = true; log.innerHTML = "";
+      const total = 250000, steps = DAYS * 6, pts = []; let i = 0;
       timer = setInterval(() => {
-        i++;
-        const k = names[Math.floor(Math.random() * names.length)], ch = chans[k];
-        ch.n++; ch.s.textContent = ch.n;
-        names.forEach((n) => chans[n].li.classList.toggle("hot", n === k));
-        const vb = t("verbs")[k], d = Math.ceil(i / 6), v = vb[Math.floor(Math.random() * vb.length)];
-        if (i % 2 === 0 || reduce) line(`<span class="t">${t("agent.day")} ${pad(d, 2)}</span> <span class="c">${k}</span> lead #${pad(Math.floor(Math.random() * 9000) + 100)} · ${v}`);
+        i++; today = Math.ceil(i / 6); showDay();
+        if (i % 2 === 0) {
+          const k = keys[Math.floor(Math.random() * keys.length)], vb = t("verbs")[k], li = document.createElement("li");
+          li.innerHTML = `<span>${names[k]}</span>${cap(vb[Math.floor(Math.random() * vb.length)])}`; log.append(li);
+          if (log.children.length > 14) log.firstChild.remove();
+        }
         const f = i / steps, val = Math.round(total * (f * f * (3 - 2 * f)) / 1000) * 1000;
         pipe.textContent = "US$" + fmtNum(val);
-        day.textContent = `${t("agent.day")} ${pad(d, 2)} / 30`;
-        bar.style.width = (f * 100) + "%";
         pts.push(`${(f * 300).toFixed(1)},${(50 - (val / total) * 46).toFixed(1)}`); spark.setAttribute("points", "0,50 " + pts.join(" "));
-        if (i >= steps) {
-          clearInterval(timer); running = false;
-          pipe.textContent = t("agent.final");
-          line(`<span class="t">${t("agent.day")} 30</span> <span class="g">done</span> ${t("agent.done")}`);
-          state = "complete"; status.textContent = t("agent.complete"); status.classList.remove("live");
-          names.forEach((n) => chans[n].li.classList.remove("hot"));
-        }
-      }, tickMs);
+        if (i >= steps) { clearInterval(timer); running = false; pipe.textContent = t("agent.final"); }
+      }, reduce ? 1 : 55);
     }
     $("#agentRun").addEventListener("click", run);
     const sec = $("#agent");
@@ -834,7 +790,7 @@
       row.names.forEach((n) => { n.el.style.fontStretch = (n === open ? wo : w).toFixed(1) + "%"; n.el.classList.toggle("open", n === open); });
     }
     function build() {
-      const W = ul.clientWidth, items = src.map((li) => ({ html: li.innerHTML, isNew: li.classList.contains("new"), more: li.classList.contains("more") }));
+      const W = ul.clientWidth, items = src.map((li) => ({ html: li.innerHTML }));
       if (!W) return;
       ul.classList.remove("set"); ul.style.fontSize = ""; ul.replaceChildren(...src);
       const H = ul.clientHeight; builtFor = keyOf();
@@ -864,7 +820,7 @@
       ul.setAttribute("role", "list");
       ul.replaceChildren(...rows.map((r) => {
         const d = document.createElement("li"); d.className = "wall__row"; d.setAttribute("role", "presentation");
-        r.forEach((n) => { const s = document.createElement("span"); s.setAttribute("role", "listitem"); s.innerHTML = n.html; s.className = [n.i % 2 ? "thin" : "", n.isNew ? "new" : ""].join(" ").trim(); n.el = s; n.m = n.m100.map((v) => (v * fs) / 100); d.append(s); });
+        r.forEach((n) => { const s = document.createElement("span"); s.setAttribute("role", "listitem"); s.innerHTML = n.html; s.className = n.i % 2 ? "thin" : ""; n.el = s; n.m = n.m100.map((v) => (v * fs) / 100); d.append(s); });
         return d;
       }));
       rows = rows.map((r, i) => ({ names: r, W, gap, el: ul.children[i] }));
@@ -876,10 +832,10 @@
       });
     }
     let touched = false, shown = false;
-    onLang.push(() => { src.forEach((li) => { if (li.dataset.i18n) { const d = (I18N.html && I18N.html[lang]) || {}; li.innerHTML = lang !== "en" && d[li.dataset.i18n] ? d[li.dataset.i18n] : enHTML[li.dataset.i18n]; } }); build(); });
     // on phones the list sets its own height, so only the width counts there
-    const keyOf = () => [ul.clientWidth, V ? 0 : ul.clientHeight, V, lang].join();
+    const keyOf = () => [ul.clientWidth, V ? 0 : ul.clientHeight, V].join();
     let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { if (keyOf() !== builtFor) build(); }, 120); }).observe(ul);
+    build();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(build);
     // the first time it comes into view, a few names open by themselves to show how it works
     io.observe(sec);
@@ -935,7 +891,7 @@
   (() => {
     const FLOWS = {
       entry: { n: { hq: ["HQ", 0.09, 0.5], br: ["Brazil entity", 0.42, 0.5, "core"], a: ["legal", 0.84, 0.16], b: ["banking", 0.84, 0.5], c: ["people", 0.84, 0.84] }, l: ["hq>br", "br>a", "br>b", "br>c"] },
-      gtm: { n: { i: ["ICP", 0.1, 0.27], p: ["partners", 0.48, 0.27], k: ["KOLs", 0.89, 0.27], s: ["pipeline", 0.48, 0.8, "core"] }, l: ["i>p", "p>k", "k>s", "s>i"] },
+      gtm: { n: { i: ["ICP", 0.1, 0.27], p: ["partners", 0.48, 0.27], k: ["influencers", 0.89, 0.27], s: ["pipeline", 0.48, 0.8, "core"] }, l: ["i>p", "p>k", "k>s", "s>i"] },
       local: { n: { e: ["EN", 0.07, 0.5], p: ["PT-BR", 0.41, 0.25, "core"], s: ["ES-LATAM", 0.41, 0.75, "core"], a: ["tone", 0.87, 0.16], b: ["proof", 0.87, 0.5], c: ["price", 0.87, 0.84] }, l: ["e>p", "e>s", "p>a", "p>b", "p>c", "s>a", "s>b", "s>c"] },
       ops: { n: { c: ["CRM", 0.1, 0.25], l: ["listening", 0.46, 0.25], o: ["omnichannel", 0.84, 0.25], g: ["governance", 0.46, 0.8, "core"] }, l: ["c>l", "l>o", "g>c", "g>l", "g>o"] },
     };
@@ -947,7 +903,7 @@
       svgs.forEach((svg) => {
         const F = FLOWS[svg.dataset.flow], N = {};
         for (const [id, [w, x, y, kind]] of Object.entries(F.n)) { const s = say(w), bw = m.measureText(s).width + (V ? 22 : 34); N[id] = { s, kind, bw, x: clamp(x * W, bw / 2 + 1, W - bw / 2 - 1), y: y * H }; }
-        const lines = F.l.map((k, i) => {
+        const lines = F.l.map((k) => {
           const [a, b] = k.split(">").map((q) => N[q]), up = Math.abs(a.y - b.y) > ph && Math.abs(a.x - b.x) < Math.max(a.bw, b.bw) / 2 + 30;
           let d;
           if (up) { const y1 = a.y + Math.sign(b.y - a.y) * ph / 2, y2 = b.y - Math.sign(b.y - a.y) * ph / 2, my = (y1 + y2) / 2; d = `M${a.x} ${y1}C${a.x} ${my} ${b.x} ${my} ${b.x} ${y2}`; }
@@ -955,7 +911,7 @@
             const core = a.kind ? a : b, other = a.kind ? b : a, sx = Math.sign(other.x - core.x), p1 = [core.x + sx * core.bw / 2, core.y], p2 = [other.x, other.y + ph / 2];
             const [s, e] = a.kind ? [p1, p2] : [p2, p1]; d = `M${s.join(" ")}Q${other.x} ${core.y} ${e.join(" ")}`;
           } else { const sx = Math.sign(b.x - a.x), x1 = a.x + sx * a.bw / 2, x2 = b.x - sx * b.bw / 2, mx = (x1 + x2) / 2; d = `M${x1} ${a.y}C${mx} ${a.y} ${mx} ${b.y} ${x2} ${b.y}`; }
-          return `<path d="${d}"/>` + (reduce ? "" : `<circle r="${V ? 3.5 : 5}"><animateMotion dur="2.6s" begin="${(-i * 0.7).toFixed(1)}s" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines=".45 0 .35 1" path="${d}"/></circle>`);
+          return `<path d="${d}"/>`;
         }).join("");
         svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
         svg.innerHTML = lines + Object.values(N).map((n) => `<g${n.kind ? ' class="core"' : ""}><rect x="${n.x - n.bw / 2}" y="${n.y - ph / 2}" width="${n.bw}" height="${ph}" rx="${V ? 7 : 9}"/><text x="${n.x}" y="${n.y}" font-size="${fs}">${n.s}</text></g>`).join("");
@@ -968,14 +924,16 @@
 
   /* ---------------- Metrix tabs ---------------- */
   (() => {
-    const tabs = $$('.tabs [role="tab"]');
+    const tabs = $$('.tabs [role="tab"]'), IDS = ["market-entry", "go-to-market", "localization", "revenue-operations"];
     const select = (t) => {
       tabs.forEach((x) => { const on = x === t; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; document.getElementById(x.getAttribute("aria-controls")).hidden = !on; });
     };
+    const pick = (t) => { select(t); try { history.replaceState(null, "", `${location.pathname}?service=${IDS[tabs.indexOf(t)]}#metrix`); } catch {} }; // the address opens the same service
+    const first = tabs[IDS.indexOf(new URLSearchParams(location.search).get("service"))]; if (first) select(first);
     tabs.forEach((t, i) => {
-      t.addEventListener("click", () => select(t));
+      t.addEventListener("click", () => pick(t));
       t.addEventListener("keydown", (e) => {
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]; select(n); n.focus(); }
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]; pick(n); n.focus(); }
       });
     });
   })();
@@ -993,7 +951,7 @@
     const WAVES = ["warm", "sine", "triangle", "square", "sawtooth"];
     const pref = (() => { try { return JSON.parse(store.get("rp-synth") || "{}"); } catch { return {}; } })();
     let scale = SCALES[pref.scale] ? pref.scale : "dorian", root = NOTES[pref.root] ? +pref.root : 0, wave = WAVES.includes(pref.wave) ? pref.wave : "warm";
-    const selScale = $("#sScale"), selRoot = $("#sRoot"), selWave = $("#sWave"), descEl = $("#sDesc"), padsEl = $("#pads");
+    const selScale = $("#sScale"), selRoot = $("#sRoot"), selWave = $("#sWave"), padsEl = $("#pads");
     const keys = "asdfghjk";
     const semi = (i) => { const sc = SCALES[scale]; return root + sc[i % sc.length] + 12 * Math.floor(i / sc.length); };
     function buildPads() {
@@ -1006,10 +964,10 @@
       selRoot.innerHTML = NOTES.map((n, i) => `<option value="${i}">${n}</option>`).join(""); selRoot.value = String(root);
       selWave.innerHTML = WAVES.map((w) => `<option value="${w}">${Y.waves[w]}</option>`).join(""); selWave.value = wave;
       $("#sScaleL").textContent = Y.scale; $("#sRootL").textContent = Y.root; $("#sWaveL").textContent = Y.wave; $("#scaleRun").textContent = Y.run;
-      descEl.textContent = S[scale][1];
+      selScale.title = S[scale][1];
     }
     const remember = () => store.set("rp-synth", JSON.stringify({ scale, root, wave }));
-    selScale.addEventListener("change", () => { scale = selScale.value; descEl.textContent = t("scales")[scale][1]; buildPads(); remember(); runScale(); });
+    selScale.addEventListener("change", () => { scale = selScale.value; selScale.title = t("scales")[scale][1]; buildPads(); remember(); runScale(); });
     selRoot.addEventListener("change", () => { root = +selRoot.value; buildPads(); remember(); });
     selWave.addEventListener("change", () => { wave = selWave.value; remember(); note(0, 0.6); });
 
@@ -1139,25 +1097,18 @@
   }
   (() => {
     const out = $("#slopOut"), box = $("#slopBox"), gen = $("#slopGen"), hl = $("#slopHl");
-    const sDash = $("#sDash"), sNx = $("#sNx"), sEmo = $("#sEmo"), sBar = $("#sBar"), sPct = $("#sPct");
-    const emoRe = /\p{Extended_Pictographic}/gu;
     const esc = (v) => v.replace(/[<>&]/g, (m) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m]));
     let parts = [], shown = 0, total = 0, timer = 0, made = false;
     function render() {
-      let left = shown, html = "", txt = "", nx = 0;
+      let left = shown, html = "";
       for (const [chars, kind] of parts) {
         if (left <= 0) break;
         const piece = chars.slice(0, left).join(""); left -= chars.length;
-        txt += piece; if (kind === 2) nx++;
         html += kind ? `<mark>${esc(piece)}</mark>` : esc(piece);
       }
       out.innerHTML = html + (shown < total ? '<i class="caret"></i>' : "");
       box.classList.toggle("done", shown >= total && total > 0);
       out.scrollTop = out.scrollHeight;
-      const dash = (txt.match(/—/g) || []).length, emo = (txt.match(emoRe) || []).length;
-      sDash.textContent = dash; sNx.textContent = nx; sEmo.textContent = emo;
-      const pct = Math.min(99, Math.round((shown / (total || 1)) * (40 + dash * 6 + emo * 3 + nx * 8)));
-      sBar.style.width = pct + "%"; sPct.textContent = pct + "%";
     }
     function generate(instant) {
       clearInterval(timer); made = true;
@@ -1582,6 +1533,7 @@
     const $g = (id) => document.getElementById(id);
     const actsEl = $g("gActs"), hireEl = $g("gHire"), coEl = $g("gCo"), pjEl = $g("gProj"), officeEl = $g("gOffice"), logEl = $g("gLog"), evEl = $g("gEvent");
     actsEl.innerHTML = Object.keys(ACTS).map((a) => `<button type="button" data-a="${a}"><b></b><small></small></button>`).join("");
+    const facts = (id, list) => { const el = $g(id), k = list.join("|"); if (el.dataset.k !== k) { el.dataset.k = k; el.innerHTML = list.map((x) => `<span>${x}</span>`).join(""); } };
     actsEl.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b) act(b.dataset.a); });
     hireEl.innerHTML = ROLE_IDS.map((r) => `<li data-r="${r}" hidden><div><b></b> <span class="eng__n"></span><small></small></div><button type="button"></button></li>`).join("");
     hireEl.addEventListener("click", (e) => { const li = e.target.closest("button") && e.target.closest("[data-r]"); if (li) hire(li.dataset.r); });
@@ -1645,21 +1597,21 @@
       set("gCash", money(s.cash)); $g("gCash").classList.toggle("bad", s.cash < 0);
       set("gRev", money(rev - payroll()) + "/s"); $g("gRev").classList.toggle("bad", rev < payroll());
       set("gCust", big(Math.floor(s.cust)));
-      set("gShare", `${L.markets[s.phase]} · ${((s.cust / TAM[s.phase]) * 100).toFixed(s.cust / TAM[s.phase] < 0.1 ? 1 : 0)}%`);
+      set("gShareL", L.markets[s.phase]); set("gShare", `${((s.cust / TAM[s.phase]) * 100).toFixed(s.cust / TAM[s.phase] < 0.1 ? 1 : 0)}%`);
       set("gHours", `${s.hours.toFixed(1)} / ${hoursCap().toFixed(0)}h`);
       $g("gHoursBar").style.width = (s.hours / hoursCap()) * 100 + "%";
       set("gTrust", Math.round(s.trust) + "%"); $g("gTrust").classList.toggle("bad", s.trust < 35);
       set("gMorale", Math.round(s.morale) + "%"); $g("gMorale").classList.toggle("bad", s.morale < 40);
       set("gDay", String(Math.floor(s.day / DAY) + 1));
-      const F = L.funnel, fun = [`${F.leads} ${big(Math.floor(s.leads))}`, `${F.hot} ${big(Math.floor(s.hot))}`, `${F.meet} ${big(Math.floor(s.meet))}`, `${F.opps} ${big(Math.floor(s.opps))}`, `${F.stale} ${big(Math.floor(s.stale))}`, `${F.conns} ${big(Math.floor(s.conns))}`];
-      if (s.pj.partner || s.partners >= 1) fun.push(`${F.partners} ${big(Math.floor(s.partners))}`);
+      const F = L.funnel, fun = [["leads", s.leads], ["hot", s.hot], ["meet", s.meet], ["opps", s.opps], ["stale", s.stale], ["conns", s.conns], ["partners", s.partners]].filter(([k, n]) => n >= 1 || k === "leads" || k === "meet").map(([k, n]) => `${F[k]} ${big(Math.floor(n))}`);
       fun.push(`${F.ai} ${s.ai}/${AI_MAX}`);
-      if (s.fear >= 1 || s.pj.adv) fun.push(`${F.fear} ${Math.round(s.fear)}%`);
+      if (s.fear >= 1) fun.push(`${F.fear} ${Math.round(s.fear)}%`);
       if (s.legacy) fun.push(`${F.legacy} ×${1 + 0.5 * s.legacy}`);
-      set("gFunnel", fun.join(" · "));
+      facts("gFunnel", fun);
       set("gToast", toastMsg);
       const hl = s.heat < 2 ? 0 : s.heat <= 3 ? 1 : 2;
-      set("gLi", fill(L.li, { y: big(Math.floor(s.fol)), c: big(Math.floor(s.cfol)), e: engage().toFixed(1), i: big(Math.floor(s.inb)), h: L.liHeat[hl] }));
+      const lo = { y: big(Math.floor(s.fol)), c: big(Math.floor(s.cfol)), e: engage().toFixed(1), i: big(Math.floor(s.inb)), h: L.liHeat[hl] };
+      facts("gLi", s.fol + s.cfol + s.inb >= 1 || hl ? L.li.map((x) => fill(x, lo)) : []);
       $g("gLi").classList.toggle("bad", hl === 2);
       const qEl2 = $g("gQueue"); qEl2.hidden = s.queue < 1;
       if (s.queue >= 1) {
@@ -1696,7 +1648,7 @@
         const gone = (a === "tune" && s.ai >= AI_MAX) || (a === "deal" && !s.flags.opp1) || (a === "revive" && !s.flags.stale1) || (PARTNER_ACTS.includes(a) && !s.flags.pp);
         b.hidden = gone; if (gone) return;
         const c = cost(a), cc = a === "tune" ? tuneCash() : 0;
-        $("b", b).textContent = name; $("small", b).textContent = `${hrs(c)}${cc ? " · " + money(cc) : ""} · ${desc}`;
+        $("b", b).textContent = name; b.title = desc; $("small", b).textContent = hrs(c) + (cc ? " + " + money(cc) : "");
         b.disabled = s.hours < c || s.cash < cc || (a === "follow" && s.leads < 1 && s.hot < 1) || (a === "pitch" && s.meet < 1) || (a === "deal" && s.opps < 1) || (a === "revive" && s.stale < 1) || ((a === "pengage" || a === "pmanage") && s.partners < 1);
         b.classList.toggle("warn", a === "aipost" && s.ai < 3);
       });
@@ -1704,7 +1656,7 @@
       const pjs = PROJ.filter((x) => !s.pj[x.id] && x.show(s)), pk = lang + pjs.map((x) => x.id).join(",");
       if (pk !== pjKey) {
         pjKey = pk;
-        pjEl.innerHTML = pjs.map((x) => `<li><div><b>${L.proj[x.id][0]}</b><small>${L.proj[x.id][1]}</small></div><button type="button" data-p="${x.id}">${hrs(x.h * speed())}${x.c ? " · " + money(x.c) : ""}</button></li>`).join("");
+        pjEl.innerHTML = pjs.map((x) => `<li><div><b>${L.proj[x.id][0]}</b><small>${L.proj[x.id][1]}</small></div><button type="button" data-p="${x.id}">${hrs(x.h * speed())}${x.c ? " + " + money(x.c) : ""}</button></li>`).join("");
         $g("gProjH").hidden = !pjs.length;
       }
       pjs.forEach((x) => { const b = $(`[data-p="${x.id}"]`, pjEl); if (b) b.disabled = s.hours < x.h * speed() || s.cash < x.c; });
@@ -1715,7 +1667,7 @@
         li.hidden = !on; if (!on) return;
         const [name, desc] = L.roles[r], f = fee(r);
         $("b", li).textContent = name; $(".eng__n", li).textContent = "×" + big(s.team[r]);
-        $("small", li).textContent = `${desc} · ${money(ROLES[r].sal)}${r === "agent" ? L.compute : L.salary}`;
+        li.title = desc; $("small", li).textContent = money(ROLES[r].sal) + (r === "agent" ? L.compute : L.salary);
         const b = $("button", li); b.textContent = `${r === "agent" ? L.deploy : L.hireBtn} ${money(f)}`; b.disabled = s.cash < f;
       });
       $g("gHireH").textContent = s.pj.autohr ? L.hireAuto : L.hire; $g("gHireH").hidden = !$("li:not([hidden])", hireEl); // no title over an empty list
@@ -1728,7 +1680,7 @@
       const key = lang + items.map((x) => x.id + x.name + x.cost).join("|");
       if (key !== coKey) {
         coKey = key;
-        coEl.innerHTML = items.length ? items.map((x) => `<li><div><b>${x.name}</b><small>${x.desc}</small></div><button type="button" data-c="${x.id}">${x.cost ? money(x.cost) : "→"}</button></li>`).join("") : "";
+        coEl.innerHTML = items.length ? items.map((x) => `<li><div><b>${x.name}</b><small>${x.desc}</small></div><button type="button" data-c="${x.id}">${x.cost ? money(x.cost) : L.comp.go}</button></li>`).join("") : "";
         $g("gCoH").hidden = !items.length;
       }
       if (logDirty) {
@@ -1745,7 +1697,7 @@
     }
     function labels() {
       const L = G();
-      [["gCashL", "cash"], ["gRevL", "rev"], ["gCustL", "cust"], ["gShareL", "share"], ["gHoursL", "hours"], ["gTrustL", "trust"], ["gMoraleL", "morale"], ["gDayL", "day"]].forEach(([id, k]) => { $g(id).textContent = L.stats[k]; });
+      [["gCashL", "cash"], ["gRevL", "rev"], ["gCustL", "cust"], ["gHoursL", "hours"], ["gTrustL", "trust"], ["gMoraleL", "morale"], ["gDayL", "day"]].forEach(([id, k]) => { $g(id).textContent = L.stats[k]; });
       $g("gYouH").textContent = L.you; $g("gProjH").textContent = L.projH; $g("gCoH").textContent = L.co; $g("gOfficeH").textContent = L.office;
       $g("gSaved").textContent = L.saved; $g("gReset").textContent = L.reset; $g("gCtaA").textContent = L.cta;
       coKey = pjKey = evKey = officeKey = ""; logDirty = true; render();
@@ -1777,7 +1729,7 @@
       help: () => print(t("term.helpHead") + "\n" + t("term.help").filter(([c]) => !V || !/^(play|music)/.test(c)).map(([c, d]) => `  <span class="c">${esc(c.padEnd(17))}</span>${V ? d.replace("music, ", "") : d}`).join("\n")),
       whoami: () => print(t("term.whoami")),
       now: () => print(t("term.now")),
-      records: () => { const r = t("term.records"); print(["2×", "US$1.4M+", "B2W · AT&T", "US$250K", "US$12.13M"].map((k, i) => `<span class="g">${k}</span>  ${r[i]}`).join("\n")); },
+      records: () => { const r = t("term.records"); print(["2×", "US$1.4M+", "B2W, AT&T", "US$250K", "US$12.13M"].map((k, i) => `<span class="g">${k}</span>  ${r[i]}`).join("\n")); },
       languages: () => print(t("term.languages")),
       contact: () => print(`message   <a href="#contact" data-mail-open>${t("term.mail")}</a>
 linkedin  <a href="https://www.linkedin.com/in/rpradocamargo" target="_blank" rel="noopener">linkedin.com/in/rpradocamargo</a>
@@ -1802,7 +1754,7 @@ spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" targe
     cmds.cd = cmds.goto; cmds.cv = cmds.records; cmds.music = cmds.play;
     function open() {
       lastFocus = document.activeElement; term.hidden = false;
-      if (!out.childElementCount) print(`RP-OS 1.0 · ${new Date().toDateString()}\n${t("term.boot")}`, "d");
+      if (!out.childElementCount) print(`${t("term.boot")}`, "d");
       input.focus();
     }
     function close() { term.hidden = true; (lastFocus || opener).focus({ preventScroll: true }); }
@@ -1834,18 +1786,9 @@ spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" targe
     if (!dlg || !form || typeof dlg.showModal !== "function") return;
     const f = { name: $("#mName"), email: $("#mEmail"), message: $("#mMsg") };
     const err = { name: $("#mNameE"), email: $("#mEmailE"), message: $("#mMsgE") };
-    const topics = ["partner", "market", "advisory", "recruiter", "hi"];
-    const BUZZ = /\b(synerg\w*|sinergi\w*|leverag\w*|alavanc\w*|apalanc\w*|circle back|touch base|game[- ]changer|disrupt\w*|paradigm\w*|low[- ]hanging fruit|unlock\w*|seamless\w*|cutting[- ]edge|best[- ]in[- ]class|holistic\w*|hol[ií]stic\w*|revolutioni[sz]\w*|revolucion\w*|win[- ]win|quick call|deep[- ]dive|move the needle|thought leader\w*|10x|rockstar|ninja|delve\w*|empower\w*|robust\w*)\b/gi;
     const EMAIL_RE = /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/i;
     let opener = null, openedAt = 0, sending = false;
     const topic = () => (form.querySelector("input[name=topic]:checked") || {}).value || "hi";
-    const buzz = () => Math.min(100, ((f.message.value.match(BUZZ) || []).length) * 25);
-    function paint() {
-      $("#mailReact").textContent = t("mail.react")[topics.indexOf(topic())];
-      const n = buzz(), lv = n === 0 ? 0 : n <= 50 ? 1 : n < 100 ? 2 : 3;
-      $("#mailMeter").textContent = t("mail.meter")[lv].replace("{n}", n);
-      $("#mailGauge").style.width = n + "%";
-    }
     function setErr(k, msg) { err[k].textContent = msg || ""; f[k].setAttribute("aria-invalid", msg ? "true" : "false"); }
     function check(k) {
       const v = f[k].value.trim();
@@ -1857,17 +1800,15 @@ spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" targe
       opener = document.activeElement;
       if (!$("#term").hidden) $("#termClose").click();
       form.hidden = false; done.hidden = true; status.textContent = ""; status.classList.remove("is-err");
-      openedAt = Date.now(); paint(); dlg.showModal(); f.name.focus();
+      openedAt = Date.now(); dlg.showModal(); f.name.focus();
     }
     function close() { dlg.close(); }
     dlg.addEventListener("close", () => { const o = opener && opener.isConnected && opener.offsetParent ? opener : $("#mailOpen"); o && o.focus({ preventScroll: true }); });
     dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
     document.addEventListener("click", (e) => { const a = e.target.closest && e.target.closest("[data-mail-open], #mailOpen"); if (a) open(e); const c = e.target.closest && e.target.closest("[data-mail-close]"); if (c) close(); });
-    form.addEventListener("change", paint);
-    f.message.addEventListener("input", paint);
     Object.keys(f).forEach((k) => f[k].addEventListener("blur", () => { if (f[k].value.trim() || f[k].getAttribute("aria-invalid") === "true") check(k); }));
     $("#mailAgain").addEventListener("click", () => { form.reset(); Object.keys(f).forEach((k) => setErr(k, "")); open(); });
-    onLang.push(() => { paint(); Object.keys(f).forEach((k) => { if (f[k].getAttribute("aria-invalid") === "true") check(k); }); });
+    onLang.push(() => { Object.keys(f).forEach((k) => { if (f[k].getAttribute("aria-invalid") === "true") check(k); }); });
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (sending) return;
@@ -1878,11 +1819,11 @@ spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" targe
       try {
         const res = await fetch("/api/contact", {
           method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name: f.name.value.trim(), email, message: f.message.value.trim(), topic: topic(), lang, buzz: buzz(), website: $("#mWeb").value, elapsed: Date.now() - openedAt }),
+          body: JSON.stringify({ name: f.name.value.trim(), email, message: f.message.value.trim(), topic: topic(), lang, website: $("#mWeb").value, elapsed: Date.now() - openedAt }),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok) {
-          $("#mailOkH").innerHTML = t("mail.okH");
+          $("#mailOkH").textContent = t("mail.okH");
           $("#mailOkP").textContent = t("mail.okP").replace("{email}", email);
           form.hidden = true; done.hidden = false; done.focus(); form.reset(); status.textContent = "";
         } else if (data.error === "fields" && data.fields) {
