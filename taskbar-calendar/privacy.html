@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy policy - Taskbar Calendar</title><meta name="description" content="What Taskbar Calendar reads, stores and shares.">
+<link rel="canonical" href="https://rpcamargo.com/taskbar-calendar/privacy"><link rel="icon" href="logo.png">
+<meta property="og:title" content="Privacy policy - Taskbar Calendar"><meta property="og:description" content="What Taskbar Calendar reads, stores and shares."><meta property="og:image" content="https://rpcamargo.com/taskbar-calendar/taskbar.png">
+<style>
+:root{color-scheme:dark;--bg:#0b0f0d;--card:#151a18;--t:#f2f5f3;--d:#a9b5ae;--a:#5fe08a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:17px/1.6 "Segoe UI",system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:48px 20px}a{color:var(--a)}h1{font-size:clamp(28px,6vw,42px);line-height:1.15;margin:16px 0 8px}h2{margin:44px 0 8px;font-size:23px}
+p,li{color:var(--d)}strong{color:var(--t)}img{max-width:100%;height:auto;border-radius:10px}.logo{width:72px;border-radius:0}.lead{font-size:20px}
+.btn{display:inline-block;background:var(--a);color:#07110b;padding:11px 20px;border-radius:6px;text-decoration:none;font-weight:600;margin:12px 12px 28px 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}code{word-break:break-word}footer{margin-top:56px;font-size:15px}
+</style></head><body><main>
+<h1>Privacy policy</h1>
+<p>Last updated: December 16, 2026</p>
+<p>Taskbar Calendar does not collect personal data and has no servers. Nothing is sent to the developer.</p>
+<ul>
+<li><strong>Your calendars.</strong> The app downloads the calendars you add, directly from their provider (for example Google) to your PC, over https, to show your meetings and notify you. With a Google account, the app asks for read-only access to the list of your calendars and to their events, and to nothing else.</li>
+<li><strong>What is stored.</strong> <code>%APPDATA%\TaskbarCalendar\settings.json</code> holds your choices, the names and colors of your calendars and, for a Google account, its email address. Calendar links and the Google sign-in are encrypted with Windows DPAPI for your user account.</li>
+<li><strong>What is not stored.</strong> Meeting titles, times and links stay in memory and are gone when the app closes. The local log (<code>log.txt</code>) contains none of them.</li>
+<li><strong>What is shared.</strong> Nothing. No telemetry, no analytics, no ads, no sale or transfer of data. Google user data is used only to show your meetings on your PC, in line with the Google API Services User Data Policy, including its Limited Use requirements.</li>
+<li><strong>Deleting your data.</strong> Remove a calendar in the app and its link or sign-in is deleted; for a Google account the access is also revoked at Google. Uninstalling the Store version deletes everything. You can also revoke access at <a href="https://myaccount.google.com/permissions">https://myaccount.google.com/permissions</a>.</li>
+<li><strong>Links.</strong> Join, Google Calendar, GitHub and Donate open your browser only when you click them. Those sites have their own privacy policies.</li>
+</ul>
+<p>Questions: open an issue at <a href="https://github.com/rpradocamargo/taskbar-calendar/issues">https://github.com/rpradocamargo/taskbar-calendar/issues</a></p>
+<footer><p style="display:flex;flex-wrap:wrap;gap:8px 24px"><a href="./">Taskbar Calendar</a><a href="https://github.com/rpradocamargo/taskbar-calendar">GitHub</a><a href="https://github.com/rpradocamargo/taskbar-calendar/issues">Support</a></p>
+<p>Not affiliated with Google, Microsoft, Zoom or Cisco. Their names are trademarks of their owners.</p></footer>
+</main></body></html>
