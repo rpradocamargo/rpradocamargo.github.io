@@ -207,7 +207,7 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .g2__toast:empty{background:none}
 .g2__office{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;padding:4px 10px 8px;flex:1;align-content:start}
 .g2__empty{font-size:var(--t-s);color:var(--fg-2);grid-column:1/-1;padding:0 2px}
-.g2__col--office .eng__log{margin:0 10px 10px;height:100px;flex:none}
+.g2__col--office .eng__log{margin:0 10px 10px;height:98px;flex:none}
 .desk{position:relative;display:grid;grid-template-columns:28px 1fr auto;gap:7px;align-items:center;border-radius:14px;padding:7px 10px 11px;background:#fff}
 .desk__av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:660;color:#fff;background:var(--night)}
 .desk--ae .desk__av{background:var(--signal);color:var(--night)}.desk--bdr .desk__av{background:var(--ipe);color:var(--night)}.desk--support .desk__av{background:var(--leaf);color:var(--night)}.desk--am .desk__av{background:var(--cobalt)}.desk--marketer .desk__av{background:var(--rose);color:var(--night)}
@@ -246,7 +246,8 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .eng__n{font-size:12px;font-weight:640;color:var(--hot)}
 .eng__list small{display:block;font-size:12.5px;color:var(--fg-2);line-height:1.3}
 .eng__list button{flex:none;min-width:84px}
-.eng__log{padding:11px 16px;background:var(--night);color:#AEB9EA;font-size:12.5px;line-height:1.5;border-radius:14px;overflow:hidden}
+.eng__log{display:flex;flex-flow:column wrap;align-content:flex-start;column-gap:32px;padding:11px 16px;background:var(--night);color:#AEB9EA;font-size:12.5px;line-height:19px;border-radius:14px;overflow:hidden} /* whole messages only: one that does not fit wraps out of sight */
+.eng__log li{width:100%}
 .eng__log li:first-child{color:#fff}
 .eng__foot{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--fg-2);margin-bottom:-8px}
 .eng__foot button{background:none;border:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:36px;padding:0 4px}
