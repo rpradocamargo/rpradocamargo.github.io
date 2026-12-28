@@ -205,7 +205,7 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .g2__acts button.warn small{color:var(--hot)}
 .g2__toast{flex:none;box-sizing:border-box;min-height:50px;margin:0 10px 8px;padding:7px 10px;font-size:13px;line-height:1.35;background:#fff;border-radius:14px}
 .g2__toast:empty{background:none}
-.g2__office{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;padding:4px 10px 8px;flex:1;align-content:start}
+.g2__office{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:4px 10px 8px;flex:1;align-content:start}
 .g2__empty{font-size:var(--t-s);color:var(--fg-2);grid-column:1/-1;padding:0 2px}
 .g2__col--office .eng__log{margin:0 10px 10px;height:98px;flex:none}
 .desk{position:relative;display:grid;grid-template-columns:28px 1fr auto;gap:7px;align-items:center;border-radius:14px;padding:7px 10px 11px;background:#fff}
@@ -214,18 +214,37 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .desk--agent .desk__av{background:var(--night)}.desk--pm .desk__av{background:#8A5A00}.desk--spec .desk__av{background:#0A6C7A}
 .desk__txt{min-width:0;line-height:1.2}
 .desk__txt b{font-size:13px;display:block}
-.desk__txt small{font-size:11.5px;font-stretch:86%;color:var(--fg-2)}
+.desk__txt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;font-stretch:86%;color:var(--fg-2)}
 .desk__txt em{display:block;font-style:normal;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .desk__mood{font-size:15px}
 .desk__bar{position:absolute;left:14px;right:14px;bottom:4px;height:3px;border-radius:2px;overflow:hidden;background:var(--rule)}
 .desk__bar b{position:absolute;left:0;top:0;bottom:0;background:var(--cobalt)}
 .desk.done{animation:deskDone .6s}
 @keyframes deskDone{0%{background:#FFE1D8}}
-.desk--more{display:grid;place-items:center;font-size:15px;font-weight:640;min-height:52px}
-.desk__fire{position:absolute;top:2px;right:2px;min-width:24px;height:22px;padding:0 5px;border:0;background:none;font-size:11px;color:var(--fg-2);cursor:pointer;opacity:0;transition:opacity .15s}
-.desk:hover .desk__fire,.desk__fire:focus-visible,.desk__fire.on{opacity:1}
-.desk__fire.on{background:var(--signal);color:var(--night);border-radius:4px;font-weight:640}
-@media (pointer:coarse){.desk__fire{opacity:.6}}
+.desk--agent{grid-column:1/-1}.desk--none{visibility:hidden}
+.g2__office .desk{box-sizing:border-box;height:66px}
+.desk__open{position:absolute;inset:0;border:0;border-radius:14px;background:none;cursor:pointer;color:var(--fg-2)}
+.desk__open i{position:absolute;top:0;right:9px;font-style:normal;font-size:15px;line-height:18px}
+.desk:has(.desk__open:hover){background:#DFE4FF}
+.desk__mood{padding-top:8px}.desk--agent .desk__mood{padding:0}
+.g2__offh{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;background:var(--soft);border-radius:var(--r) var(--r) 0 0;padding-right:10px}
+.g2__pager{display:flex;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+.g2__pager[hidden]{display:none}
+.g2__pager span{min-width:58px;text-align:center}
+.g2__pager button{width:36px;height:32px;border:0;border-radius:14px;background:none;color:var(--fg);font-size:28px;line-height:1;cursor:pointer}
+.g2__pager button:hover{background:#DFE4FF}
+.deskmenu{grid-column:1/-1;position:relative;height:0;z-index:2}
+.deskmenu > div{position:absolute;inset:0 0 auto;padding:10px;border-radius:14px;background:var(--night);color:#fff}
+.deskmenu p{display:flex;gap:10px;align-items:baseline;margin:0 40px 8px 4px;font-size:13px;line-height:1.3}
+.deskmenu p span{color:#AEB9EA}
+.deskmenu__x{position:absolute;top:2px;right:4px;width:40px;height:34px;border:0;background:none;color:#fff;font-size:13px;cursor:pointer}
+.deskmenu__b{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.deskmenu__b button{min-height:46px;padding:4px 6px;border:0;border-radius:14px;background:#fff;color:var(--night);font:inherit;cursor:pointer}
+.deskmenu__b b{display:block;font-size:13px;font-weight:640;line-height:1.25}
+.deskmenu__b small{font-size:12px;line-height:1.2;color:#4A5480}
+.deskmenu__b button:hover:not(:disabled){background:#DFE4FF}
+.deskmenu__b button:disabled{opacity:.5;cursor:not-allowed}
+@media (max-width:900px),(max-height:620px),(pointer:coarse){.g2__pager button{width:44px;height:44px}}
 .g2__event{border-radius:var(--r);background:var(--ipe);padding:10px 12px 12px;position:relative;display:grid;gap:8px;overflow:hidden}
 .g2__event p{font-size:var(--t-s);line-height:1.35;font-weight:560}
 .g2__queue{background:var(--rose)}

@@ -1348,7 +1348,8 @@
       const i = s.staff.indexOf(p); if (i < 0) return;
       s.staff.splice(i, 1); s.team[p.r] = Math.max(0, s.team[p.r] - 1);
     }
-    function fire(p) { s.cash -= sal(p) * DAY * 3; s.morale -= 3; s.fear += 2; leave(p); }
+    const COACH = 0.15, COACH_MAX = 3, coachCost = () => 3 * speed(), severance = (p) => sal(p) * DAY * 3;
+    function fire(p) { s.cash -= severance(p); s.morale -= 3; s.fear += 2; leave(p); }
 
     // ---- simulation ----
     function work(r, k) {
@@ -1413,9 +1414,10 @@
         if (s.phealth < 40 || s.trust < 30) s.partners -= s.partners * 0.01 * dt;
       }
       const p = prod(), bp = botProd();
+      const extra = {}; s.staff.forEach((q) => { if (q.k) extra[q.r] = (extra[q.r] || 0) + q.k * COACH; }); // coached people do more
       ROLE_IDS.forEach((r) => {
         if (!s.team[r]) return;
-        s.acc[r] = (s.acc[r] || 0) + (dt * (r === "agent" ? bp : p) * s.team[r]) / ROLES[r].dur;
+        s.acc[r] = (s.acc[r] || 0) + (dt * (r === "agent" ? bp : p) * (s.team[r] + (extra[r] || 0))) / ROLES[r].dur;
         const k = Math.floor(s.acc[r]); if (k > 0) { s.acc[r] -= k; work(r, k); }
       });
       const cap = 8 + 25 * s.team.support + 10 * s.team.am + 15 * s.team.agent;
@@ -1672,30 +1674,49 @@
     $g("gQueue").addEventListener("click", (e) => { const b = e.target.closest("[data-q]"); if (b) triage(b.dataset.q); });
     $g("gReset").addEventListener("click", () => { if (confirm(G().resetQ)) { s = fresh0(); desks.clear(); coKey = pjKey = evKey = officeKey = ""; logDirty = true; toastMsg = ""; milestones(); save(); render(); } });
     $("#gameStart").addEventListener("click", () => { goTo(V ? $("#play .win") : $("#play")); setTimeout(() => $('[data-a="call"]', actsEl).focus({ preventScroll: true }), reduce ? 0 : 700); });
-    // firing from a desk takes two taps, so a stray tap on a phone doesn't cost anyone their job
-    let armed = 0, armedAt = 0;
+    // the team, page by page. A click on someone opens what you can do for them, over the desk and its neighbour
+    const perPage = () => (s.team.agent > 0 ? 6 : 8), pagerEl = $g("gPager");
+    let deskPage = 0, sel = 0;
+    const deskPages = () => Math.max(1, Math.ceil(s.staff.length / perPage()));
+    pagerEl.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; const n = deskPages(); deskPage = (deskPage + +b.dataset.d + n) % n; sel = 0; render(); });
+    const closeDesk = () => { const id = sel; sel = 0; render(); const b = $(`[data-open="${id}"]`, officeEl); if (b) b.focus({ preventScroll: true }); };
     officeEl.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-fire]"); if (!b) return;
-      const id = +b.dataset.fire, p = byId(id); if (!p) return;
-      if (armed === id && Date.now() - armedAt < 3000) { armed = 0; fire(p); say("e_fired", { n: p.n }); clampS(); render(); return; }
-      $$("[data-fire]", officeEl).forEach((x) => { x.classList.remove("on"); x.textContent = "✕"; });
-      armed = id; armedAt = Date.now(); b.classList.add("on"); b.textContent = G().fireQ;
-      toast("fireArm", { n: p.n }); render();
+      const o = e.target.closest("[data-open]"), b = e.target.closest("[data-do]");
+      if (o) { sel = +o.dataset.open; render(); const f = $("[data-do]:not(:disabled)", officeEl); if (f) f.focus({ preventScroll: true }); return; }
+      if (!b) return;
+      const p = byId(sel), k = b.dataset.do; if (!p || k === "close") return closeDesk();
+      if (k === "coach") {
+        if (s.hours < coachCost() || (p.k || 0) >= COACH_MAX) return;
+        s.hours -= coachCost(); p.k = (p.k || 0) + 1; s.morale += 1; say("coached", { n: p.n, x: Math.round(p.k * COACH * 100) });
+      } else if (k === "raise") {
+        p.m = (p.m || 1) * 1.25; s.morale += 2; say("e_raiseGive", { n: p.n });
+        const q = pickOne(s.staff.filter((x) => x !== p)); if (q && !s.ev && roll(0.4)) openEv("envy", q.id, p.id); // word gets around
+      } else { fire(p); say("e_fired", { n: p.n }); sel = 0; }
+      clampS(); render();
     });
+    officeEl.addEventListener("keydown", (e) => { if (e.key === "Escape" && sel) { e.stopPropagation(); closeDesk(); } });
+    document.addEventListener("click", (e) => { if (sel && e.target.isConnected && !officeEl.contains(e.target)) { sel = 0; render(); } });
 
     // desks: cosmetic progress per visible person, driven by the same productivity
     const desks = new Map();
     let officeKey = "";
     function renderOffice(dt) {
-      const L = G(), shown = s.staff.slice(0, 11), bots = s.team.agent;
-      const key = lang + shown.map((p) => p.id + p.r).join(",") + "|" + s.staff.length + "|" + (bots > 0);
+      const L = G(), PER = perPage(), pages = deskPages(), bots = s.team.agent;
+      deskPage = Math.min(deskPage, pages - 1);
+      const shown = s.staff.slice(deskPage * PER, deskPage * PER + PER), who = shown.find((p) => p.id === sel);
+      if (!who) sel = 0;
+      pagerEl.hidden = pages < 2;
+      const at = `${deskPage + 1} / ${pages}`; if ($("span", pagerEl).textContent !== at) $("span", pagerEl).textContent = at;
+      const key = lang + shown.map((p) => p.id + p.r).join(",") + "|" + pages + "|" + (bots > 0) + "|" + sel;
       if (key !== officeKey) {
-        officeKey = key; armed = 0;
+        officeKey = key;
+        const first = bots ? 2 : 1, cell = (i) => `grid-row:${Math.floor(i / 2) + first};grid-column:${(i % 2) + 1}`; // the agents have the first row
         if (!s.staff.length && !bots) officeEl.innerHTML = `<p class="g2__empty">${s.flags.auto ? L.emptyAuto : L.empty}</p>`;
         else {
           officeEl.innerHTML = (bots ? `<div class="desk desk--agent"><span class="desk__av">AI</span><div class="desk__txt"><b class="desk__bots"></b><small>${L.roles.agent[0]}</small><em>${L.agentsDesk}</em></div><span class="desk__mood">🤖</span><i class="desk__bar"><b></b></i></div>` : "")
-            + shown.map((p) => `<div class="desk desk--${p.r}" data-id="${p.id}"><span class="desk__av">${p.n.slice(0, 2)}</span><div class="desk__txt"><b>${p.n}</b><small>${L.roles[p.r][0]}</small><em></em></div><span class="desk__mood"></span><button type="button" class="desk__fire" data-fire="${p.id}" aria-label="${L.fireL} ${p.n}">✕</button><i class="desk__bar"><b></b></i></div>`).join("")
-            + (s.staff.length > 11 ? `<div class="desk desk--more">+${s.staff.length - 11}</div>` : "");
+            + shown.map((p, i) => `<div class="desk desk--${p.r}" data-id="${p.id}" style="${cell(i)}"><span class="desk__av">${p.n.slice(0, 2)}</span><div class="desk__txt"><b>${p.n}</b><small>${L.roles[p.r][0]}</small><em></em></div><span class="desk__mood"></span><button type="button" class="desk__open" data-open="${p.id}" aria-label="${p.n}, ${L.roles[p.r][0]}" aria-expanded="${p.id === sel}"><i aria-hidden="true">⋯</i></button><i class="desk__bar"><b></b></i></div>`).join("")
+            + (pages > 1 ? Array.from({ length: PER - shown.length }, (_, i) => `<div class="desk desk--none" style="${cell(shown.length + i)}"></div>`).join("") : "") // the last page keeps its height
+            + (who ? `<div class="deskmenu" style="grid-row:${Math.floor(shown.indexOf(who) / 2) + first}"><div role="group" aria-label="${who.n}"><p><b>${who.n}</b><span></span></p><button type="button" class="deskmenu__x" data-do="close" aria-label="${L.desk.close}">✕</button><div class="deskmenu__b">${["coach", "raise", "fire"].map((k) => `<button type="button" data-do="${k}" title="${L.desk[k + "Tip"]}"><b>${L.desk[k]}</b><small></small></button>`).join("")}</div></div></div>` : "");
         }
       }
       if (bots) {
@@ -1707,12 +1728,18 @@
           $(".desk__bar b", el).style.width = (d.p * 100).toFixed(1) + "%";
         }
       }
+      if (who) {
+        const m = $(".deskmenu", officeEl), put = (el, v) => { if (el.textContent !== v) el.textContent = v; }, done = (who.k || 0) >= COACH_MAX;
+        put($("p span", m), `${money(sal(who))}${L.salary}`);
+        const c = $('[data-do="coach"]', m); c.disabled = done || s.hours < coachCost();
+        put($("small", c), done ? L.desk.max : hrs(coachCost())); put($('[data-do="raise"] small', m), `+${money(sal(who) * 0.25)}/s`); put($('[data-do="fire"] small', m), money(severance(who)));
+      }
       const pr = prod(), base = s.morale - s.fear / 2;
       shown.forEach((p) => {
         const el = $(`.desk[data-id="${p.id}"]`, officeEl); if (!el) return;
         let d = desks.get(p.id);
         if (!d) { d = { p: Math.random(), task: Math.floor(Math.random() * 4) }; desks.set(p.id, d); }
-        d.p += (dt * pr) / ROLES[p.r].dur;
+        d.p += (dt * pr * (1 + (p.k || 0) * COACH)) / ROLES[p.r].dur;
         if (d.p >= 1) { d.p = 0; d.task = Math.floor(Math.random() * 4); el.classList.remove("done"); void el.offsetWidth; el.classList.add("done"); }
         const tasks = L.tasks[p.r], mv = base + ((p.m || 1) - 1) * 40;
         $("em", el).textContent = tasks[d.task % tasks.length] + "…";
@@ -1827,7 +1854,7 @@
     function labels() {
       const L = G();
       [["gCashL", "cash"], ["gRevL", "rev"], ["gCustL", "cust"], ["gHoursL", "hours"], ["gTrustL", "trust"], ["gMoraleL", "morale"], ["gDayL", "day"]].forEach(([id, k]) => { $g(id).textContent = L.stats[k]; });
-      $g("gYouH").textContent = L.you; $g("gProjH").textContent = L.projH; $g("gCoH").textContent = L.co; $g("gOfficeH").textContent = L.office;
+      $g("gYouH").textContent = L.you; $g("gProjH").textContent = L.projH; $g("gCoH").textContent = L.co; $g("gOfficeH").textContent = L.office; $$("button", pagerEl).forEach((b, i) => { b.setAttribute("aria-label", i ? L.desk.next : L.desk.prev); });
       $g("gSaved").textContent = L.saved; $g("gReset").textContent = L.reset; $g("gCtaA").textContent = L.cta;
       coKey = pjKey = evKey = officeKey = ""; logDirty = true; render();
     }
