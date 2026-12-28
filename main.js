@@ -86,7 +86,7 @@
   const maxPos = () => (V ? document.documentElement.scrollHeight - innerHeight : track.scrollWidth - track.clientWidth);
   const panelPos = (p) => (V ? p.getBoundingClientRect().top + window.scrollY : p.offsetLeft);
   let target = 0, cur = 0, raf = 0, animating = false, from = 0, t0 = 0;
-  const GLIDE = 700;
+  const GLIDE = 820;
   function step(now) {
     if (!t0) t0 = now;
     const k = reduce ? 1 : Math.min((now - t0) / GLIDE, 1);
@@ -96,7 +96,7 @@
     else { raf = 0; animating = false; onScroll(); }
   }
   function go(x) {
-    if (V) { window.scrollTo({ top: clamp(x, 0, maxPos()), behavior: reduce ? "auto" : "smooth" }); return; }
+    if (V) { glideV(x); return; }
     target = clamp(x, 0, maxPos());
     from = track.scrollLeft; t0 = 0; animating = true;
     if (!raf) raf = requestAnimationFrame(step);
@@ -119,6 +119,76 @@
     return list;
   }
   const stops = () => panels.flatMap(stopsOf);
+
+  /* phones: one swipe, one part. Every section, and every screenful of a long one, gets a marker that CSS snaps to
+     (scroll-snap-stop: always), so a part starts with a whole card under the bar and nothing rests half way. */
+  const PARTS = ".board li, .timeline__list li, .win, .station, .wall__row", root = document.documentElement;
+  const barH = () => $("#bar").offsetHeight;
+  let marks = new Map(), gliding = 0, here = null, holding = false;
+  function partsOf(p) { // stops inside a section, measured from its top
+    const h = p.offsetHeight - (p.extra || 0), vh = innerHeight, end = h - vh, list = [0];
+    if (end < 40) return list; // only its bottom padding is out of sight
+    const top = p.getBoundingClientRect().top, pad = barH() + (p.id === "brands" ? 0 : 14); // the brand names sit close together
+    const cards = $$(PARTS, p).map((c) => { const r = c.getBoundingClientRect(); return [r.top - top - pad, r.bottom - top]; }).filter((c) => c[1] > c[0] + pad);
+    for (let x = 0; ;) {
+      const next = cards.find((c) => c[1] > x + vh + 4 && c[0] > x + vh * 0.18);
+      if (!next) { if (end - x > 40) list.push(end); break; }
+      list.push(x = Math.round(next[0]));
+    }
+    return list;
+  }
+  function setParts() {
+    panels.forEach((p) => {
+      const all = V && p.offsetHeight ? partsOf(p) : [0], list = all.slice(1), more = V ? Math.max(0, all[all.length - 1] - (p.offsetHeight - (p.extra || 0) - innerHeight)) : 0;
+      if (Math.abs(more - (p.extra || 0)) > 1) { p.extra = more; p.style.setProperty("--extra", more + "px"); } // room for the last part to start at the top
+      const old = marks.get(p) || [];
+      list.forEach((y, i) => { const m = old[i] || p.appendChild(Object.assign(document.createElement("i"), { className: "stop", ariaHidden: "true" })); if (m.style.top !== y + "px") m.style.top = y + "px"; old[i] = m; });
+      old.splice(list.length).forEach((m) => m.remove());
+      marks.set(p, old);
+    });
+  }
+  const partStops = () => panels.filter((p) => p.offsetHeight).flatMap((p) => { const y = panelPos(p); return partsOf(p).map((s) => Math.round(y + s)); });
+  function stopV() { if (gliding) { cancelAnimationFrame(gliding); gliding = 0; root.classList.remove("gliding"); mark(); } }
+  function glideV(x) {
+    cancelAnimationFrame(gliding);
+    const a = window.scrollY, d = clamp(x, 0, maxPos()) - a, dur = Math.min(1000, 620 + Math.abs(d) * 0.15);
+    if (reduce || Math.abs(d) < 1) { gliding = 0; window.scrollTo(0, a + d); return; }
+    root.classList.add("gliding");
+    let s = 0;
+    const f = (now) => { s = s || now; const k = Math.min(1, (now - s) / dur); window.scrollTo(0, a + d * (1 - Math.pow(1 - k, 4))); if (k < 1) gliding = requestAnimationFrame(f); else stopV(); };
+    gliding = requestAnimationFrame(f);
+  }
+  // where the reader is: a stop of a section, or a share of it. Kept when the language, the font or the window changes the heights
+  function mark() {
+    if (!V || holding || gliding) return;
+    const line = innerHeight * 0.4, p = panels.filter((q) => q.offsetHeight && q.getBoundingClientRect().top <= line).pop();
+    if (!p) return;
+    const r = p.getBoundingClientRect();
+    const i = partsOf(p).findIndex((s) => Math.abs(s + r.top) < 5);
+    here = { p, i, part: (line - r.top) / r.height, card: i > 0 ? $$(PARTS, p).findIndex((c) => Math.abs(c.getBoundingClientRect().top - barH() - 14) < 6) : -1 };
+  }
+  function keepPlace() {
+    setParts();
+    if (!here || gliding) return;
+    const list = partsOf(here.p), y = panelPos(here.p), c = here.card >= 0 && $$(PARTS, here.p)[here.card];
+    if (c) { // the same card stays on screen
+      const at = c.getBoundingClientRect().top + window.scrollY - y - barH() - 14;
+      window.scrollTo(0, Math.round(y + list.filter((s) => s <= at + 6).pop()));
+      return;
+    }
+    window.scrollTo(0, Math.round(here.i >= 0 ? y + list[Math.min(here.i, list.length - 1)] : y + here.part * here.p.offsetHeight - innerHeight * 0.4));
+  }
+  // the texts are replaced one after the other: hold the place until the last one is in
+  function holdPlace() {
+    if (!V || holding) return;
+    holding = true; root.classList.add("gliding");
+    queueMicrotask(() => { keepPlace(); requestAnimationFrame(() => { keepPlace(); root.classList.remove("gliding"); holding = false; onScroll(); }); });
+  }
+  function pageV(dir) {
+    const y = window.scrollY, list = partStops(), n = dir > 0 ? list.find((v) => v > y + 4) : list.filter((v) => v < y - 4).pop();
+    if (n === undefined) return;
+    go(Math.abs(n - y) > innerHeight ? y + dir * innerHeight * 0.85 : n); // a part taller than the window is read in steps
+  }
   const nearest = (list, x) => list.reduce((b, v) => (Math.abs(v - x) < Math.abs(b - x) ? v : b), list[0]);
   function page(dir) {
     const list = stops(), i = list.indexOf(nearest(list, animating ? target : track.scrollLeft));
@@ -141,7 +211,9 @@
   }
 
   // if a section's app window would be cut at the right edge, go to its last stop, where the whole window shows
+  const under = () => { const p = $("#hello").getBoundingClientRect(); return ($("#hello .actions").getBoundingClientRect().bottom - p.top) / p.height; }; // on a phone the globe rises under the buttons
   const goTo = (el) => {
+    if (V) { const p = el.closest(".panel"), y = panelPos(p); go(el === p ? y : y + clamp(el.getBoundingClientRect().top - p.getBoundingClientRect().top - barH() - 14, 0, Math.max(0, p.offsetHeight - innerHeight))); return; }
     const w = !V && $(".win--engine", el);
     if (w) { const l = stopsOf(el), r = w.getBoundingClientRect().right + track.scrollLeft; go(r > l[0] + track.clientWidth ? l[l.length - 1] : l[0]); return; }
     go(panelPos(el));
@@ -163,7 +235,8 @@
   let lockUntil = 0, lastWheel = 0, lastD = 0, sum = 0, engaged = null;
   addEventListener("pointerdown", (e) => { engaged = e.target.closest ? e.target.closest(".win") : null; });
   addEventListener("wheel", (e) => {
-    if (V || e.ctrlKey || (e.target.closest && e.target.closest("#term, dialog"))) return;
+    if (e.ctrlKey || (e.target.closest && e.target.closest("#term, dialog"))) return;
+    if (V && (innerHeight < 480 || Math.abs(e.deltaX) > Math.abs(e.deltaY))) return;
     const unit = e.deltaMode === 1 ? 36 : e.deltaMode === 2 ? innerWidth : 1;
     const horiz = Math.abs(e.deltaX) > Math.abs(e.deltaY);
     const d = (horiz ? e.deltaX : e.deltaY) * unit, a = Math.abs(d), now = performance.now();
@@ -171,6 +244,13 @@
     lastWheel = now; lastD = a;
     if (now < lockUntil) { e.preventDefault(); return; }
     // an app window only takes the wheel after you click in it; the game then keeps it, so a match is never scrolled away
+    if (V) {
+      e.preventDefault();
+      if (gap > 240) sum = 0;
+      sum += d;
+      if (Math.abs(sum) >= 16) { pageV(Math.sign(sum)); sum = 0; lockUntil = now + 900; }
+      return;
+    }
     const win = e.target.closest && e.target.closest(".win"), using = win && win === engaged;
     if (!horiz && (!win || using) && canScrollY(e.target, e.deltaY)) return;
     e.preventDefault();
@@ -185,7 +265,8 @@
     page(dir);
   }, { passive: false });
   track.addEventListener("scroll", () => { if (V) return; if (!animating) { cur = target = track.scrollLeft; settle(); } onScroll(); }, { passive: true });
-  addEventListener("scroll", () => { if (V) onScroll(); }, { passive: true });
+  addEventListener("scroll", () => { if (V) { mark(); onScroll(); } }, { passive: true });
+  addEventListener("touchstart", stopV, { passive: true });
   // a finger interrupts the glide; letting go settles it
   track.addEventListener("touchstart", () => { held = animating ? target : track.scrollLeft; touching = true; stopGlide(); }, { passive: true });
   ["touchend", "touchcancel"].forEach((n) => addEventListener(n, (e) => { if (!e.touches.length) { touching = false; settle(); } }, { passive: true }));
@@ -224,7 +305,6 @@
      over it shows exactly which part of the site is on screen. Click a clip to go there, drag to scrub. */
   const bar = $("#bar"), rail = $("#rail"), railView = $("#railView"), clips = $$("#rail a"), themeMeta = $('meta[name="theme-color"]');
   const timeline = $(".timeline"), tlItems = () => $$("li", tl);
-  const root = document.documentElement;
   // text and windows travel at slightly different speeds while a section slides in
   const layers = panels.map((p) => [...$$(".col--text", p).map((el) => [el, 0.05]), ...$$(".win, .net", p).map((el) => [el, 0.13])]);
   let active = null, resting = panels[0], restX = 0, landing = null, barPanel = null;
@@ -282,7 +362,7 @@
   }
   // sections change size when the web font arrives or the language changes: stay on the same spot of the same section
   function anchor() {
-    if (V) { if (landing) window.scrollTo(0, panelPos(landing)); return; }
+    if (V) { if (landing) here = { p: landing, i: 0, part: 0 }; holdPlace(); return; }
     if (landing) stopGlide(); // nobody has touched the page yet: the section in the link wins
     else if (animating || touching) { settle(GLIDE + 100); return; }
     const to = clamp(landing ? landing.offsetLeft : resting.offsetLeft + restX, 0, maxPos());
@@ -351,16 +431,21 @@
     panels.forEach((p, i) => { p.classList.remove("is-on"); layers[i].forEach(([el]) => { el.style.translate = ""; }); });
     active = barPanel = null;
     if (V) track.scrollLeft = 0; else window.scrollTo(0, 0);
+    here = null;
     requestAnimationFrame(() => {
       setLines(); lockBoard(); if (!V) sizeClips();
-      if (keep && keep !== panels[0] && keep.offsetWidth) { if (V) window.scrollTo(0, panelPos(keep)); else track.scrollLeft = cur = target = keep.offsetLeft; }
+      if (keep && keep !== panels[0] && keep.offsetWidth) { if (V) { here = { p: keep, i: 0, part: 0 }; holdPlace(); } else track.scrollLeft = cur = target = keep.offsetLeft; }
       onScroll();
     });
   }
   if (VQ.addEventListener) VQ.addEventListener("change", setMode); else if (VQ.addListener) VQ.addListener(setMode);
-  let resizeT = 0;
+  let resizeT = 0, lastW = innerWidth;
+  // sections that grow while you use them (the game, the generator) keep their stops right
+  if (window.ResizeObserver) { let q = 0; const ro = new ResizeObserver(() => { if (V && !q) q = requestAnimationFrame(() => { q = 0; if (!holding) setParts(); }); }); panels.forEach((p) => ro.observe(p)); }
   addEventListener("resize", () => {
     if (!V) { stopGlide(); sizeClips(); track.scrollLeft = cur = target = nearest(stopsOf(resting), track.scrollLeft); }
+    if (V && innerWidth === lastW && coarse) { setParts(); return; } // the browser's own bar sliding away
+    lastW = innerWidth;
     onScroll();
     clearTimeout(resizeT); resizeT = setTimeout(() => { setLines(); lockBoard(); if (!V) sizeClips(); anchor(); onScroll(); }, 160);
   });
@@ -592,7 +677,7 @@
     const st = Earth(c, {
       lon: LON - 60, lat: LAT, step: 2.7, dot: 1.9, coastW: 1.2, lift: 0.32, font: 13, avoid,
       pairs: Object.keys(CITIES).filter((n) => n !== "São Paulo").map((n) => ["São Paulo", n]),
-      place: (w, h) => (V ? [w / 2, h - w * 0.2, w * 0.56] : [w - Math.min(w * 0.3, h * 0.55), h * 0.5, Math.min(w * 0.315, h * 0.47)]),
+      place: (w, h) => (V ? [w / 2, Math.max(h - w * 0.2, h * under() + w * 0.63), w * 0.56] : [w - Math.min(w * 0.3, h * 0.55), h * 0.5, Math.min(w * 0.315, h * 0.47)]),
       ink: { ball: "#16236E", back: "rgba(160,178,255,.13)", grid: "rgba(160,178,255,.15)", rim: "rgba(190,203,255,.75)", dots: ["rgba(142,163,255,.4)", "rgba(152,172,255,.62)", "rgba(168,186,255,.85)"], coast: "rgba(222,230,255,.8)", arc: "rgba(255,82,38,.55)", light: "#FFB59E", home: "#FF5226", city: "#fff", halo: "rgba(17,28,92,.85)" },
       move(s, dt, now) {
         if (drag) return;
@@ -724,7 +809,7 @@
         if (i >= steps) { clearInterval(timer); running = false; pipe.textContent = t("agent.final"); }
       }, reduce ? 1 : 55);
     }
-    $("#agentRun").addEventListener("click", run);
+    $("#agentRun").addEventListener("click", () => { run(); if (V) goTo($("#agent .win")); });
     const sec = $("#agent");
     io.observe(sec);
     sec.addEventListener("enter", () => { if (!ran && !running) run(); });
@@ -1108,13 +1193,15 @@
       }
       out.innerHTML = html + (shown < total ? '<i class="caret"></i>' : "");
       box.classList.toggle("done", shown >= total && total > 0);
-      out.scrollTop = out.scrollHeight;
+      if (!V) out.scrollTop = shown < total ? out.scrollHeight : 0;
     }
+    function fit() { if (!V) { box.style.height = ""; return; } const was = shown; shown = total; render(); box.style.height = "0px"; box.style.height = out.scrollHeight + "px"; shown = was; render(); }
+    addEventListener("resize", () => { if (made) fit(); });
     function generate(instant) {
       clearInterval(timer); made = true;
       parts = slopParts().map(([txt, kind]) => [Array.from(txt), kind]);
       total = parts.reduce((n, p) => n + p[0].length, 0); shown = instant || reduce ? total : 0;
-      render();
+      fit(); render();
       if (shown < total) timer = setInterval(() => { shown = Math.min(total, shown + 3); render(); if (shown >= total) clearInterval(timer); }, 18);
     }
     gen.addEventListener("click", () => generate(false));
@@ -1542,7 +1629,7 @@
     evEl.addEventListener("click", (e) => { const b = e.target.closest("[data-e]"); if (b) decide(+b.dataset.e); });
     $g("gQueue").addEventListener("click", (e) => { const b = e.target.closest("[data-q]"); if (b) triage(b.dataset.q); });
     $g("gReset").addEventListener("click", () => { if (confirm(G().resetQ)) { s = fresh0(); desks.clear(); coKey = pjKey = evKey = officeKey = ""; logDirty = true; toastMsg = ""; milestones(); save(); render(); } });
-    $("#gameStart").addEventListener("click", () => { goTo($("#play")); setTimeout(() => $('[data-a="call"]', actsEl).focus({ preventScroll: true }), reduce ? 0 : 700); });
+    $("#gameStart").addEventListener("click", () => { goTo(V ? $("#play .win") : $("#play")); setTimeout(() => $('[data-a="call"]', actsEl).focus({ preventScroll: true }), reduce ? 0 : 700); });
     // firing from a desk takes two taps, so a stray tap on a phone doesn't cost anyone their job
     let armed = 0, armedAt = 0;
     officeEl.addEventListener("click", (e) => {
@@ -1749,7 +1836,7 @@ spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" targe
       goto: (a) => { const id = sections[(a || "").trim().toLowerCase()]; if (!id || !$("#" + id).offsetWidth) return print(t("term.unknown"), "d"); close(); goTo($("#" + id)); },
       slop: () => print(esc(slopParts().map((p) => p[0]).join("")), "d"),
       lang: (a) => { const l = (a || "").trim().toLowerCase().slice(0, 2); if (!LANGS.includes(l)) return print(t("term.langBad"), "d"); applyLang(l, true); print(t("term.lang"), "g"); },
-      game: () => { print(t("term.game"), "g"); setTimeout(() => { close(); goTo($("#play")); setTimeout(() => $('[data-a="call"]').focus({ preventScroll: true }), reduce ? 0 : 700); }, 300); },
+      game: () => { print(t("term.game"), "g"); setTimeout(() => { close(); goTo(V ? $("#play .win") : $("#play")); setTimeout(() => $('[data-a="call"]').focus({ preventScroll: true }), reduce ? 0 : 700); }, 300); },
     };
     cmds.cd = cmds.goto; cmds.cv = cmds.records; cmds.music = cmds.play;
     function open() {
