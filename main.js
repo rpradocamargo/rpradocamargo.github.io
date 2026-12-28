@@ -1256,7 +1256,7 @@
     const NAMES = ["Ana", "Bruno", "Camila", "Diego", "Fernanda", "Gabriel", "Isabela", "João", "Larissa", "Mateo", "Natalia", "Pedro", "Rafaela", "Santiago", "Sofía", "Thiago", "Valentina", "Lucas", "Mariana", "Rodrigo", "Carla", "Andrés", "Beatriz", "Felipe", "Lucía", "Tomás", "Paula", "Martín", "Renata", "Emilio", "Juliana", "Hugo"];
     const fresh0 = (legacy = 0) => ({ cash: 300 * (1 + legacy), earned: 0, hours: 8, trust: 50, morale: 70, fear: 0, leads: 0, hot: 0, meet: 0, opps: 0, stale: 0, inv: 0, conns: 0, fol: 0, cfol: 0, heat: 0, inb: 0, queue: 0, phealth: 100, cust: 0, partners: 0,
       ai: Math.min(9, legacy * 3), phase: 0, round: 0, quota: null, legacy, disc: 0, team: Object.fromEntries(ROLE_IDS.map((r) => [r, 0])), staff: [], uid: 0,
-      pj: {}, stat: { calls: 0, accepted: 0 }, acc: {}, flags: {}, ev: null, evNext: 60, log: [], day: 0, t: Date.now() });
+      deals: [], pj: {}, stat: { calls: 0, accepted: 0 }, acc: {}, flags: {}, ev: null, evNext: 60, log: [], day: 0, t: Date.now() });
     let s = fresh0(), toastMsg = "", logDirty = true, coKey = "", pjKey = "", evKey = "";
     try {
       const saved = JSON.parse(store.get(KEY) || "null");
@@ -1264,6 +1264,7 @@
         const b = fresh0();
         s = Object.assign(b, saved, { team: Object.assign(b.team, saved.team || {}), stat: Object.assign(b.stat, saved.stat || {}), pj: saved.pj || {}, flags: saved.flags || {}, acc: saved.acc || {} });
         if (!Array.isArray(s.staff)) s.staff = [];
+        if (!Array.isArray(s.deals)) s.deals = [];
       }
     } catch {}
     const G = () => t("g2");
@@ -1294,6 +1295,24 @@
     const closeP = () => clamp(0.25 + Math.min(0.15, 0.03 * s.team.bdr) + s.trust / 400 + Math.min(0.1, s.ai * 0.004) + (s.pj.cases ? 0.05 : 0), 0.05, 0.75);
     const arpc = () => (s.pj.annual ? 1.25 : 1) * (1 + 0.1 * Math.min(s.team.am, s.cust / 40)) * (1 + 0.5 * s.legacy) * (1 - s.disc);
     const revenue = () => s.cust * arpc();
+    // a deal from the pipeline is an enterprise contract, paid when it is signed. Ordinary sales by the team bring a small first payment
+    const FIRST_PAY = 200;
+    const pay = (x) => { s.cash += x; s.earned += x; return x; };
+    // US$23K a year at the very least, US$5K of it runs the platform, the rest is margin for salaries and growth. Bigger markets sign bigger contracts
+    const YEAR = 365 * DAY, PLATFORM = 5000;
+    const settle = (v, c) => { pay(v - c); return { v: money(v), c: money(c), x: money(v - c) }; };
+    function contract() {
+      const size = 1 + s.phase, v = Math.round((23 + Math.pow(Math.random(), 2) * 37) * size * (1 + 0.5 * s.legacy) * (s.pj.annual ? 1.25 : 1)) * 1000, c = PLATFORM * size;
+      s.deals.push({ v, c, d: s.day + YEAR });
+      return settle(v, c);
+    }
+    // a year later the customer renews, unless trust is gone
+    function renewals() {
+      if (!s.deals.length || s.deals[0].d > s.day) return;
+      const k = s.deals.shift();
+      if (roll(clamp(0.5 + s.trust / 200, 0, 0.95))) { say("renewed", settle(k.v, k.c)); k.d += YEAR; s.deals.push(k); }
+      else { s.cust = Math.max(0, s.cust - 1); say("notRenewed", { v: money(k.v) }); }
+    }
     const sal = (p) => ROLES[p.r].sal * (p.m || 1);
     const payroll = () => s.staff.reduce((a, p) => a + sal(p), 0) + s.team.agent * ROLES.agent.sal;
     const fee = (r) => Math.ceil(ROLES[r].fee * Math.pow(r === "agent" ? 1.06 : 1.15, s.team[r]));
@@ -1327,11 +1346,11 @@
       if (r === "assistant") { const m = s.pj.adv ? 2 : 1; s.leads += k * m * 0.3 * replyP() * rm; s.inv += k * m * 0.4; s.queue = Math.max(0, s.queue - k * m * 0.3); }
       else if (r === "support") s.queue = Math.max(0, s.queue - k * 0.2);
       else if (r === "bdr") { let n = k; const h = Math.min(s.hot, n); s.hot -= h; n -= h; s.meet += h * 0.45; const c = Math.min(s.leads, n); s.leads -= c; n -= c; s.meet += c * 0.15; s.meet += n * 0.04 * rm; s.trust -= n * (s.pj.script ? 0.08 : 0.15); }
-      else if (r === "ae") { let n = k; const o = Math.min(s.opps, n); s.opps -= o; n -= o; s.cust += o * closeP(); const u = Math.min(s.meet, n); s.meet -= u; s.cust += u * closeP() * 0.7; }
+      else if (r === "ae") { let n = k; const o = Math.min(s.opps, n); s.opps -= o; n -= o; for (let i = 0; i < o; i++) if (roll(closeP())) { s.cust += 1; say("signed", contract()); } const u = Math.min(s.meet, n), won = u * closeP() * 0.7; s.meet -= u; s.cust += won; pay(won * FIRST_PAY); }
       else if (r === "marketer") { s.cfol += k * 15 * (1 + s.ai * 0.05); s.trust += k * 0.3; }
       else if (r === "pm") { s.phealth += k * 8; s.partners += k * (s.trust > 40 ? 0.5 : 0.2); }
       else if (r === "spec") s.fear -= k * 0.5;
-      else if (r === "agent") { const use = Math.min(s.meet, k * 0.5); s.meet -= use; s.cust += use * closeP() * 0.7; s.meet += (k - use) * 0.1 * rm; s.leads += k * 0.2 * rm; s.queue = Math.max(0, s.queue - k * 0.5); }
+      else if (r === "agent") { const use = Math.min(s.meet, k * 0.5), won = use * closeP() * 0.7; s.meet -= use; s.cust += won; pay(won * FIRST_PAY); s.meet += (k - use) * 0.1 * rm; s.leads += k * 0.2 * rm; s.queue = Math.max(0, s.queue - k * 0.5); }
     }
     function aiHR() {
       if (replacing()) {
@@ -1368,7 +1387,7 @@
       s.day += dt;
       s.hours = Math.min(hoursCap(), s.hours + regen() * dt);
       const rm = room();
-      answerInvites(dt);
+      answerInvites(dt); renewals();
       const conv = s.conns * 0.004 * dt;
       s.conns -= conv; s.leads += conv * 0.15 * rm; // most accepted invites never reply
       // followers who engage turn into inbound leads
@@ -1499,14 +1518,14 @@
           break;
         case "fear:silence": s.fear += 5; s.morale -= 2; out("e_silence"); break;
         case "sprinklr:value":
-          if (roll(0.3 + s.trust / 250 + (s.pj.cases ? 0.1 : 0))) { const c = Math.max(3, Math.round(s.cust * 0.05)); s.cust += c; s.trust += 3; s.morale += 5; out("e_winSpr", { c }); }
+          if (roll(0.3 + s.trust / 250 + (s.pj.cases ? 0.1 : 0))) { const c = Math.max(3, Math.round(s.cust * 0.05)); s.cust += c; s.trust += 3; s.morale += 5; out("e_winSpr", Object.assign(contract(), { c })); }
           else { s.morale -= 4; out("e_loseSpr"); }
           break;
         case "sprinklr:discount": { const c = Math.max(2, Math.round(s.cust * 0.03)); s.cust += c; s.disc = Math.min(0.3, s.disc + 0.02); out("e_disc", { c }); break; }
         case "sprinklr:walk": out("e_walk"); break;
         case "viral:ride": { const f = Math.round(50 + s.fol * 0.3); s.fol += f; s.heat += 2; out("e_viral", { f }); break; }
         case "viral:skip": out("e_viralSkip"); break;
-        case "rfp:answer": if (roll(0.45 + (s.pj.cases ? 0.1 : 0))) { const c = Math.max(3, Math.round(s.cust * 0.04)); s.cust += c; out("e_rfpWin", { c }); } else { s.stale += 2; out("e_rfpLose"); } break;
+        case "rfp:answer": if (roll(0.45 + (s.pj.cases ? 0.1 : 0))) { const c = Math.max(3, Math.round(s.cust * 0.04)); s.cust += c; out("e_rfpWin", Object.assign(contract(), { c })); } else { s.stale += 2; out("e_rfpLose"); } break;
         case "rfp:pass": out("e_rfpPass"); break;
         case "outage:credit": s.trust += 2; out("e_credit"); break;
         case "outage:blame": s.trust -= 5; s.cust -= s.cust * 0.02; out("e_blame"); break;
@@ -1577,7 +1596,7 @@
         case "tune": s.ai += 1; toast(s.ai >= AI_MAX ? "tuneMax" : "tune", { n: s.ai }); if (s.ai === 3) say("ai3"); break;
         case "follow": { const warm = s.hot >= 1; if (warm) s.hot -= 1; else s.leads -= 1; if (roll(warm ? (s.pj.crm ? 0.55 : 0.45) : (s.pj.crm ? 0.15 : 0.1))) { s.meet += 1; toast("followYes"); } else toast("followNo"); break; }
         case "pitch": s.meet -= 1; if (roll(0.6 + s.trust / 500)) { s.opps += 1; toast("pitchOpp"); } else { s.stale += 1; toast("pitchNo"); } break;
-        case "deal": if (roll(closeP())) { s.opps -= 1; s.cust += 1; toast("pitchYes"); } else if (roll(0.25)) { s.opps -= 1; s.stale += 1; toast("dealLost"); } else toast("dealSlip"); break;
+        case "deal": if (roll(closeP())) { s.opps -= 1; s.cust += 1; const k = contract(); toast("pitchYes", k); say("signed", k); } else if (roll(0.25)) { s.opps -= 1; s.stale += 1; toast("dealLost"); } else toast("dealSlip"); break;
         case "revive": if (roll(s.pj.crm ? 0.2 : 0.15)) { s.stale -= 1; s.meet += 1; toast("reviveYes"); } else { if (roll(0.3)) s.stale -= 1; toast("reviveNo"); } break;
         case "ppitch": if (roll(0.12 + s.trust / 400 + (s.pj.cases ? 0.05 : 0))) { s.partners += 1; s.phealth = Math.min(100, s.phealth + 10); toast("ppitchYes"); } else toast("ppitchNo"); break;
         case "pengage": { s.phealth += 15; const l = Math.max(1, Math.round(s.partners * 0.5 * rm)); s.hot += l; toast("pengage", { l }); break; }
