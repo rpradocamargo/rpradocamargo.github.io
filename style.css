@@ -458,7 +458,7 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .path,.method,.brands{justify-content:safe space-between}
 
 /* ---------- short laptops ---------- */
-@media (max-height:780px){
+@media (max-height:780px),(max-width:500px){ /* phones always: their height changes when the browser bar slides away */
   :root{--barh:60px;--railh:48px}
   .slopgen{gap:9px}
   .vs th,.vs td{padding-block:6px}
@@ -496,6 +496,9 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
   .lang{margin-right:4px}
   #track{position:static;display:block;overflow:visible}
   #track > .panel{width:auto;height:auto;min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:30px;padding:calc(var(--barh) + env(safe-area-inset-top) + 18px) max(16px,env(safe-area-inset-left)) calc(40px + var(--extra,0px));overflow:hidden;overflow:clip;min-height:100vh;min-height:100lvh;scroll-snap-align:start;scroll-snap-stop:always}
+  .probe{position:fixed;top:0;left:0;width:1px;height:100vh;visibility:hidden;pointer-events:none}
+  .probe--s{height:100svh}
+  .probe--l{height:100lvh}
   .stop{position:absolute;left:0;width:1px;height:1px;pointer-events:none;scroll-snap-align:start;scroll-snap-stop:always}
   #track > .offline{display:none} /* no synth on phones: many of them don't play it */
   .menu__list .g-offline{display:none}

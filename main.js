@@ -125,10 +125,15 @@
   const PARTS = ".board li, .timeline__list li, .win, .station, .wall__row", root = document.documentElement;
   const barH = () => $("#bar").offsetHeight;
   let marks = new Map(), gliding = 0, here = null, holding = false;
+  // The browser's own bar slides away and back while you scroll and changes innerHeight. Stops and heights use the two fixed
+  // sizes of the screen (bar showing, bar away), so nothing above the reader ever changes size because of the bar
+  const probe = (c) => document.body.appendChild(Object.assign(document.createElement("i"), { className: "probe " + c, ariaHidden: "true" }));
+  const small = probe("probe--s"), large = probe("probe--l"), SH = () => small.offsetHeight || innerHeight, LH = () => large.offsetHeight || innerHeight;
+  const contentEnd = (p, top) => Math.max(0, ...[...p.children].filter((c) => !c.matches(".stop, canvas")).map((c) => c.getBoundingClientRect().bottom - top));
   function partsOf(p) { // stops inside a section, measured from its top
-    const h = p.offsetHeight - (p.extra || 0), vh = innerHeight, end = h - vh, list = [0];
+    const h = p.offsetHeight - (p.extra || 0), vh = SH(), top = p.getBoundingClientRect().top, end = Math.min(h, Math.ceil(contentEnd(p, top)) + 40) - vh, list = [0];
     if (end < 40) return list; // only its bottom padding is out of sight
-    const top = p.getBoundingClientRect().top, pad = barH() + (p.id === "brands" ? 0 : 14); // the brand names sit close together
+    const pad = barH() + (p.id === "brands" ? 0 : 14); // the brand names sit close together
     const cards = $$(PARTS, p).map((c) => { const r = c.getBoundingClientRect(); return [r.top - top - pad, r.bottom - top]; }).filter((c) => c[1] > c[0] + pad);
     for (let x = 0; ;) {
       const next = cards.find((c) => c[1] > x + vh + 4 && c[0] > x + vh * 0.18);
@@ -139,7 +144,7 @@
   }
   function setParts() {
     panels.forEach((p) => {
-      const all = V && p.offsetHeight ? partsOf(p) : [0], list = all.slice(1), more = V ? Math.max(0, all[all.length - 1] - (p.offsetHeight - (p.extra || 0) - innerHeight)) : 0;
+      const all = V && p.offsetHeight ? partsOf(p) : [0], list = all.slice(1), more = V ? Math.max(0, all[all.length - 1] - (p.offsetHeight - (p.extra || 0) - LH())) : 0;
       if (Math.abs(more - (p.extra || 0)) > 1) { p.extra = more; p.style.setProperty("--extra", more + "px"); } // room for the last part to start at the top
       const old = marks.get(p) || [];
       list.forEach((y, i) => { const m = old[i] || p.appendChild(Object.assign(document.createElement("i"), { className: "stop", ariaHidden: "true" })); if (m.style.top !== y + "px") m.style.top = y + "px"; old[i] = m; });
@@ -1195,8 +1200,13 @@
       box.classList.toggle("done", shown >= total && total > 0);
       if (!V) out.scrollTop = shown < total ? out.scrollHeight : 0;
     }
-    function fit() { if (!V) { box.style.height = ""; return; } const was = shown; shown = total; render(); box.style.height = "0px"; box.style.height = out.scrollHeight + "px"; shown = was; render(); }
-    addEventListener("resize", () => { if (made) fit(); });
+    function fit() { if (!V) { box.style.height = ""; return; } const was = shown, p = box.closest(".panel");
+      p.style.minHeight = p.offsetHeight + "px"; // the page keeps its length while the box is measured, or a reader at the end is thrown back
+      shown = total; render(); box.style.height = "0px"; box.style.height = out.scrollHeight + "px"; shown = was; render();
+      p.style.minHeight = "";
+    }
+    let fitW = innerWidth;
+    addEventListener("resize", () => { if (made && (!V || innerWidth !== fitW)) fit(); fitW = innerWidth; });
     function generate(instant) {
       clearInterval(timer); made = true;
       parts = slopParts().map(([txt, kind]) => [Array.from(txt), kind]);
