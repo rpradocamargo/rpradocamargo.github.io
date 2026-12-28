@@ -1254,9 +1254,9 @@
     const NOSTAFF = new Set(["sprinklr", "viral", "rfp", "outage", "algo", "podcast"]);
     const EV_TTL = 40;
     const NAMES = ["Ana", "Bruno", "Camila", "Diego", "Fernanda", "Gabriel", "Isabela", "João", "Larissa", "Mateo", "Natalia", "Pedro", "Rafaela", "Santiago", "Sofía", "Thiago", "Valentina", "Lucas", "Mariana", "Rodrigo", "Carla", "Andrés", "Beatriz", "Felipe", "Lucía", "Tomás", "Paula", "Martín", "Renata", "Emilio", "Juliana", "Hugo"];
-    const fresh0 = (legacy = 0) => ({ cash: 300 * (1 + legacy), earned: 0, hours: 8, trust: 50, morale: 70, fear: 0, leads: 0, hot: 0, meet: 0, opps: 0, stale: 0, conns: 0, fol: 0, cfol: 0, heat: 0, inb: 0, queue: 0, phealth: 100, cust: 0, partners: 0,
+    const fresh0 = (legacy = 0) => ({ cash: 300 * (1 + legacy), earned: 0, hours: 8, trust: 50, morale: 70, fear: 0, leads: 0, hot: 0, meet: 0, opps: 0, stale: 0, inv: 0, conns: 0, fol: 0, cfol: 0, heat: 0, inb: 0, queue: 0, phealth: 100, cust: 0, partners: 0,
       ai: Math.min(9, legacy * 3), phase: 0, round: 0, quota: null, legacy, disc: 0, team: Object.fromEntries(ROLE_IDS.map((r) => [r, 0])), staff: [], uid: 0,
-      pj: {}, stat: { calls: 0 }, acc: {}, flags: {}, ev: null, evNext: 60, log: [], day: 0, t: Date.now() });
+      pj: {}, stat: { calls: 0, accepted: 0 }, acc: {}, flags: {}, ev: null, evNext: 60, log: [], day: 0, t: Date.now() });
     let s = fresh0(), toastMsg = "", logDirty = true, coKey = "", pjKey = "", evKey = "";
     try {
       const saved = JSON.parse(store.get(KEY) || "null");
@@ -1324,7 +1324,7 @@
     // ---- simulation ----
     function work(r, k) {
       const rm = room();
-      if (r === "assistant") { const m = s.pj.adv ? 2 : 1; s.leads += k * m * 0.3 * replyP() * rm; s.conns += k * m * 0.4; s.queue = Math.max(0, s.queue - k * m * 0.3); }
+      if (r === "assistant") { const m = s.pj.adv ? 2 : 1; s.leads += k * m * 0.3 * replyP() * rm; s.inv += k * m * 0.4; s.queue = Math.max(0, s.queue - k * m * 0.3); }
       else if (r === "support") s.queue = Math.max(0, s.queue - k * 0.2);
       else if (r === "bdr") { let n = k; const h = Math.min(s.hot, n); s.hot -= h; n -= h; s.meet += h * 0.45; const c = Math.min(s.leads, n); s.leads -= c; n -= c; s.meet += c * 0.15; s.meet += n * 0.04 * rm; s.trust -= n * (s.pj.script ? 0.08 : 0.15); }
       else if (r === "ae") { let n = k; const o = Math.min(s.opps, n); s.opps -= o; n -= o; s.cust += o * closeP(); const u = Math.min(s.meet, n); s.meet -= u; s.cust += u * closeP() * 0.7; }
@@ -1352,10 +1352,23 @@
       const r = opts[0]; s.cash -= fee(r);
       const p = addStaff(r); say("aiHire", { n: p.n, r });
     }
+    // LinkedIn invites wait for an answer: 87 in 100 are accepted, spread over the next game days, the rest never answer.
+    // People accept sooner when you already share connections, so a pile of invites and a network snowball together.
+    const ACCEPT = 0.87, pace = () => 0.02 * (1 + Math.min(1, s.stat.accepted / 100));
+    function answerInvites(dt) {
+      const n = Math.floor(s.inv); if (n < 1) return;
+      const p = Math.min(1, pace() * dt);
+      let done = 0, yes = 0;
+      if (n > 200) { done = n * p; yes = done * ACCEPT; }
+      else for (let i = 0; i < n; i++) if (roll(p)) { done++; if (roll(ACCEPT)) yes++; }
+      s.inv -= done; s.conns += yes; s.stat.accepted += yes;
+      if (yes && !s.flags.inv1) { s.flags.inv1 = 1; say("invite1"); }
+    }
     function step(dt) {
       s.day += dt;
       s.hours = Math.min(hoursCap(), s.hours + regen() * dt);
       const rm = room();
+      answerInvites(dt);
       const conv = s.conns * 0.004 * dt;
       s.conns -= conv; s.leads += conv * 0.15 * rm; // most accepted invites never reply
       // followers who engage turn into inbound leads
@@ -1552,7 +1565,7 @@
       switch (id) {
         case "call": s.stat.calls++; s.trust -= s.pj.script ? 0.35 : 0.7; if (roll((0.04 + (s.pj.script ? 0.02 : 0)) * rm)) { s.leads += 1; toast("callYes"); } else toast("callNo"); break;
         case "email": s.trust -= 0.05; if (roll(replyP() * rm)) { s.leads += 1; toast("emailYes"); } else toast("emailNo"); break;
-        case "link": s.conns += 1; toast("link"); break;
+        case "link": s.inv += 1; toast("link"); break;
         case "post": { const f = Math.round((8 + s.trust / 5) * reach()); s.fol += f; s.trust += 2; toast("post", { f }); posted(); break; }
         case "aipost":
           if (s.ai < 3) {
@@ -1690,7 +1703,7 @@
       set("gTrust", Math.round(s.trust) + "%"); $g("gTrust").classList.toggle("bad", s.trust < 35);
       set("gMorale", Math.round(s.morale) + "%"); $g("gMorale").classList.toggle("bad", s.morale < 40);
       set("gDay", String(Math.floor(s.day / DAY) + 1));
-      const F = L.funnel, fun = [["leads", s.leads], ["hot", s.hot], ["meet", s.meet], ["opps", s.opps], ["stale", s.stale], ["conns", s.conns], ["partners", s.partners]].filter(([k, n]) => n >= 1 || k === "leads" || k === "meet").map(([k, n]) => `${F[k]} ${big(Math.floor(n))}`);
+      const F = L.funnel, fun = [["leads", s.leads], ["hot", s.hot], ["meet", s.meet], ["opps", s.opps], ["stale", s.stale], ["inv", s.inv], ["conns", s.conns], ["partners", s.partners]].filter(([k, n]) => n >= 1 || k === "leads" || k === "meet").map(([k, n]) => `${F[k]} ${big(Math.floor(n))}`);
       fun.push(`${F.ai} ${s.ai}/${AI_MAX}`);
       if (s.fear >= 1) fun.push(`${F.fear} ${Math.round(s.fear)}%`);
       if (s.legacy) fun.push(`${F.legacy} ×${1 + 0.5 * s.legacy}`);
