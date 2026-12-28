@@ -1588,7 +1588,7 @@
       if (id === "pitch" && s.meet < 1) return toast("noMeet");
       if (id === "tune" && s.ai >= AI_MAX) return toast("tuneMax");
       if (s.hours < c) return toast("noHours");
-      if (s.cash < cc) return toast("noCash");
+      if (cc && s.cash < cc) return toast("noCash"); // in debt you can still do whatever only costs hours
       s.hours -= c; s.cash -= cc;
       const rm = room();
       switch (id) {
@@ -1626,7 +1626,7 @@
       const P = PROJ.find((x) => x.id === id);
       if (!P || s.pj[id]) return;
       if (s.hours < P.h * speed()) return toast("noHours");
-      if (s.cash < P.c) return toast("noCash");
+      if (P.c && s.cash < P.c) return toast("noCash");
       s.hours -= P.h * speed(); s.cash -= P.c; s.pj[id] = 1;
       if (id === "cases") s.trust += 5;
       if (id === "adv") { s.fear += 15; s.evNext = Math.min(s.evNext, s.day + 10); }
@@ -1778,7 +1778,7 @@
         b.hidden = gone; if (gone) return;
         const c = cost(a), cc = a === "tune" ? tuneCash() : 0;
         $("b", b).textContent = name; b.title = desc; $("small", b).textContent = hrs(c) + (cc ? " + " + money(cc) : "");
-        b.disabled = s.hours < c || s.cash < cc || (a === "follow" && s.leads < 1 && s.hot < 1) || (a === "pitch" && s.meet < 1) || (a === "deal" && s.opps < 1) || (a === "revive" && s.stale < 1) || ((a === "pengage" || a === "pmanage") && s.partners < 1);
+        b.disabled = s.hours < c || (cc && s.cash < cc) || (a === "follow" && s.leads < 1 && s.hot < 1) || (a === "pitch" && s.meet < 1) || (a === "deal" && s.opps < 1) || (a === "revive" && s.stale < 1) || ((a === "pengage" || a === "pmanage") && s.partners < 1);
         b.classList.toggle("warn", a === "aipost" && s.ai < 3);
       });
       // projects: they appear once their condition is met and vanish once bought
@@ -1788,7 +1788,7 @@
         pjEl.innerHTML = pjs.map((x) => `<li><div><b>${L.proj[x.id][0]}</b><small>${L.proj[x.id][1]}</small></div><button type="button" data-p="${x.id}">${hrs(x.h * speed())}${x.c ? " + " + money(x.c) : ""}</button></li>`).join("");
         $g("gProjH").hidden = !pjs.length;
       }
-      pjs.forEach((x) => { const b = $(`[data-p="${x.id}"]`, pjEl); if (b) b.disabled = s.hours < x.h * speed() || s.cash < x.c; });
+      pjs.forEach((x) => { const b = $(`[data-p="${x.id}"]`, pjEl); if (b) b.disabled = s.hours < x.h * speed() || (x.c && s.cash < x.c); });
       ROLE_IDS.forEach((r) => {
         const li = $(`[data-r="${r}"]`, hireEl);
         const retired = replacing() && r !== "agent" && (r !== "spec" || s.ai >= AI_MAX);
