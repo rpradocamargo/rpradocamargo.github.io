@@ -662,7 +662,7 @@
     const nodes = $$(".node", svg).map((el, i) => ({ el, hx: +el.dataset.x, hy: +el.dataset.y, x: +el.dataset.x, y: +el.dataset.y, vx: 0, vy: 0, i, core: el.classList.contains("node--core") }));
     const core = nodes.find((n) => n.core), rest = nodes.filter((n) => !n.core);
     rest.forEach((n) => { n.line = document.createElementNS(NS, "path"); links.append(n.line); });
-    const fitBoxes = () => rest.forEach((n) => { const w = $("text", n.el).getComputedTextLength() + 36, r = $("rect", n.el), h = V ? 54 : 46; r.setAttribute("x", -w / 2); r.setAttribute("y", -h / 2); r.setAttribute("width", w); r.setAttribute("height", h); r.setAttribute("rx", 9); });
+    const fitBoxes = () => rest.forEach((n) => { const w = $("text", n.el).getComputedTextLength() + 44, r = $("rect", n.el), h = V ? 58 : 52; r.setAttribute("x", -w / 2); r.setAttribute("y", -h / 2); r.setAttribute("width", w); r.setAttribute("height", h); r.setAttribute("rx", h / 2); });
     onLang.push(fitBoxes);
     if (document.fonts && document.fonts.addEventListener) { document.fonts.ready.then(fitBoxes); document.fonts.addEventListener("loadingdone", fitBoxes); }
     if (VQ.addEventListener) VQ.addEventListener("change", fitBoxes);
@@ -902,19 +902,19 @@
       m.font = `620 ${fs}px Archivo, sans-serif`;
       svgs.forEach((svg) => {
         const F = FLOWS[svg.dataset.flow], N = {};
-        for (const [id, [w, x, y, kind]] of Object.entries(F.n)) { const s = say(w), bw = m.measureText(s).width + (V ? 22 : 34); N[id] = { s, kind, bw, x: clamp(x * W, bw / 2 + 1, W - bw / 2 - 1), y: y * H }; }
+        for (const [id, [w, x, y, kind]] of Object.entries(F.n)) { const s = say(w), k = kind ? (V ? 1.15 : 1.35) : 1, bw = (m.measureText(s).width + (V ? 22 : 34)) * k; N[id] = { s, kind, bw, ph: ph * k, fs: fs * k, x: clamp(x * W, bw / 2 + 1, W - bw / 2 - 1), y: y * H }; }
         const lines = F.l.map((k) => {
           const [a, b] = k.split(">").map((q) => N[q]), up = Math.abs(a.y - b.y) > ph && Math.abs(a.x - b.x) < Math.max(a.bw, b.bw) / 2 + 30;
           let d;
-          if (up) { const y1 = a.y + Math.sign(b.y - a.y) * ph / 2, y2 = b.y - Math.sign(b.y - a.y) * ph / 2, my = (y1 + y2) / 2; d = `M${a.x} ${y1}C${a.x} ${my} ${b.x} ${my} ${b.x} ${y2}`; }
+          if (up) { const y1 = a.y + Math.sign(b.y - a.y) * a.ph / 2, y2 = b.y - Math.sign(b.y - a.y) * b.ph / 2, my = (y1 + y2) / 2; d = `M${a.x} ${y1}C${a.x} ${my} ${b.x} ${my} ${b.x} ${y2}`; }
           else if (svg.dataset.flow !== "entry" && svg.dataset.flow !== "local" && Math.abs(a.y - b.y) > ph) { // around the corner
-            const core = a.kind ? a : b, other = a.kind ? b : a, sx = Math.sign(other.x - core.x), p1 = [core.x + sx * core.bw / 2, core.y], p2 = [other.x, other.y + ph / 2];
+            const core = a.kind ? a : b, other = a.kind ? b : a, sx = Math.sign(other.x - core.x), p1 = [core.x + sx * core.bw / 2, core.y], p2 = [other.x, other.y + other.ph / 2];
             const [s, e] = a.kind ? [p1, p2] : [p2, p1]; d = `M${s.join(" ")}Q${other.x} ${core.y} ${e.join(" ")}`;
           } else { const sx = Math.sign(b.x - a.x), x1 = a.x + sx * a.bw / 2, x2 = b.x - sx * b.bw / 2, mx = (x1 + x2) / 2; d = `M${x1} ${a.y}C${mx} ${a.y} ${mx} ${b.y} ${x2} ${b.y}`; }
           return `<path d="${d}"/>`;
         }).join("");
         svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-        svg.innerHTML = lines + Object.values(N).map((n) => `<g${n.kind ? ' class="core"' : ""}><rect x="${n.x - n.bw / 2}" y="${n.y - ph / 2}" width="${n.bw}" height="${ph}" rx="${V ? 7 : 9}"/><text x="${n.x}" y="${n.y}" font-size="${fs}">${n.s}</text></g>`).join("");
+        svg.innerHTML = lines + Object.values(N).map((n) => `<g${n.kind ? ' class="core"' : ""}><rect x="${n.x - n.bw / 2}" y="${n.y - n.ph / 2}" width="${n.bw}" height="${n.ph}" rx="${n.ph / 2}"/><text x="${n.x}" y="${n.y}" font-size="${n.fs}">${n.s}</text></g>`).join("");
       });
     }
     onLang.push(draw);
