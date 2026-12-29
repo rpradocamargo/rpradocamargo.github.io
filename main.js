@@ -1277,6 +1277,9 @@
     const ROLE_IDS = Object.keys(ROLES), HUMAN = ROLE_IDS.filter((r) => r !== "agent");
     const ACTS = { call: 0.5, email: 0.25, link: 0.1, post: 2, aipost: 0.1, tune: 1.5, follow: 0.3, pitch: 1, deal: 1, revive: 1, ppitch: 2, pengage: 1, pmanage: 1.5, launch: 1, scout: 0.5, settle: 2, refuel: 0.5, strike: 2, shield: 1, name: 0.1, orbit: 2 };
     const SPACE_ACTS = ["launch", "scout", "settle", "refuel", "strike", "shield", "name", "orbit"], CRAFTS = [1, 5e4, 2e7, 8e9, 3e12]; // how many satellites, probes, ships and gates fill each place
+    // the World is people and AIs together: the market you won from people stays won when AIs start buying. Holding all of Global is
+    // 30% of the World, AI customers fill the rest; the curves keep the number climbing while customers go from fifty to ten billion
+    const world = () => 1 - (1 - 0.3 * Math.sqrt(clamp(s.cust / TAM[3], 0, 1))) * (1 - Math.cbrt(clamp(s.aic / ATAM[0], 0, 1)));
     const space = () => s.realm >= 1, craft = () => ATAM[s.realm] / CRAFTS[s.realm];
     const PARTNER_ACTS = ["ppitch", "pengage", "pmanage"];
     // one-time projects, Universal Paperclips style: they show up, you pay, they vanish
@@ -2027,7 +2030,7 @@
       set("gCash", money(v("cash", s.cash))); $g("gCash").classList.toggle("bad", s.cash < 0);
       set("gRev", money(v("net", rev - payroll())) + "/s"); $g("gRev").classList.toggle("bad", rev < payroll());
       set("gCustL", sp ? L.crafts[s.realm] : L.stats.cust); set("gCust", big(Math.floor(v("cust" + s.realm, sp ? Math.max(0, s.aic - s.base) / craft() : s.cust + s.aic))));
-      const share = v("share" + (s.pj.a2a ? "r" + s.realm : s.phase), s.pj.a2a ? s.aic / ATAM[s.realm] : s.cust / TAM[s.phase]);
+      const share = v("share" + (s.pj.a2a ? "r" + s.realm : s.phase), sp ? s.aic / ATAM[s.realm] : s.pj.a2a ? world() : s.cust / TAM[s.phase]);
       set("gShareL", sp ? L.occupied[s.realm] : s.pj.a2a ? L.realms[s.realm] : L.homes[s.home][s.phase]); set("gShare", s.pj.a2a && share < 0.0001 ? "<0.01%" : `${(share * 100).toFixed(share < 0.1 ? 2 : share < 0.9995 ? 1 : 0)}%`);
       const hh = v("hours", s.hours); set("gHours", `${hh.toFixed(1)} / ${hoursCap().toFixed(0)}h`);
       slide($g("gHoursBar"), hh / hoursCap());
