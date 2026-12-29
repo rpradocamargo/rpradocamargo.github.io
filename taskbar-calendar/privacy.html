@@ -12,7 +12,7 @@ p,li{color:var(--d)}strong{color:var(--t)}img{max-width:100%;height:auto;border-
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}code{word-break:break-word}footer{margin-top:56px;font-size:15px}
 </style></head><body><main>
 <h1>Privacy policy</h1>
-<p>Last updated: December 26, 2026</p>
+<p>Last updated: December 29, 2026</p>
 <p>Taskbar Calendar does not collect personal data and has no servers. Nothing is sent to the developer.</p>
 <ul>
 <li><strong>Your calendars.</strong> The app downloads the calendars you add, directly from their provider (for example Google) to your PC, over https, to show your meetings and notify you. With a Google account, the app asks for read-only access to the list of your calendars and to their events, and to nothing else.</li>
@@ -22,6 +22,16 @@ p,li{color:var(--d)}strong{color:var(--t)}img{max-width:100%;height:auto;border-
 <li><strong>Deleting your data.</strong> Remove a calendar in the app and its link or sign-in is deleted; for a Google account the access is also revoked at Google. Uninstalling the Store version deletes everything. You can also revoke access at <a href="https://myaccount.google.com/permissions">https://myaccount.google.com/permissions</a>.</li>
 <li><strong>Updates.</strong> The version from GitHub also asks GitHub for new versions and downloads them, which shows GitHub your IP address, as any download does. You can turn this off in the settings. The Store version is updated by Microsoft Store.</li>
 <li><strong>Links.</strong> Join, Google Calendar, GitHub and Donate open your browser only when you click them. Those sites have their own privacy policies.</li>
+</ul>
+<h2>How your data is protected</h2>
+<p>These security measures protect your Google user data and other sensitive data:</p>
+<ul>
+<li><strong>Encrypted in transit.</strong> The app talks to Google only over https (TLS) and refuses any connection that is not encrypted.</li>
+<li><strong>Encrypted at rest.</strong> The Google sign-in token and calendar links are encrypted on your PC with Windows DPAPI. Only your Windows user account on that PC can decrypt them.</li>
+<li><strong>Kept in memory only.</strong> Meeting details and short-lived Google access tokens are never written to disk.</li>
+<li><strong>Secure sign-in.</strong> You sign in on Google's own page in your browser, using OAuth 2.0 with PKCE. The app never sees your password.</li>
+<li><strong>Least access.</strong> Access to Google Calendar is read-only. The app cannot create, change or delete anything in your calendars.</li>
+<li><strong>No outside access.</strong> The app has no servers, so neither the developer nor anyone else receives your Google data. The settings file sits in your Windows user folder, protected by Windows file permissions.</li>
 </ul>
 <p>Questions: open an issue at <a href="https://github.com/rpradocamargo/taskbar-calendar/issues">https://github.com/rpradocamargo/taskbar-calendar/issues</a></p>
 <footer><p style="display:flex;flex-wrap:wrap;gap:8px 24px"><a href="./">Taskbar Calendar</a><a href="https://github.com/rpradocamargo/taskbar-calendar">GitHub</a><a href="https://github.com/rpradocamargo/taskbar-calendar/issues">Support</a></p>
