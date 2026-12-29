@@ -1080,7 +1080,12 @@
     }
     buildPiano(); // some browsers never tell the keyboard layout, so the piano starts with the common one
     if (navigator.keyboard && navigator.keyboard.getLayoutMap) navigator.keyboard.getLayoutMap().then((m) => { caps = m; buildPiano(); }).catch(() => {});
-    function mode() { padsEl.hidden = $("#sRootBox").hidden = $("#scaleRun").hidden = $("#chord").hidden = free(); pianoEl.hidden = !free(); }
+    // octaves, for the free piano: arrow up and down, or the buttons. Notes already held keep sounding where they were
+    let oct = Math.max(-2, Math.min(2, Math.round(pref.oct) || 0)); const octEl = $("#sOct"), octBtn = $$("button", octEl);
+    const setOct = (n) => { oct = Math.max(-2, Math.min(2, n)); $("#sOctN").textContent = oct > 0 ? "+" + oct : String(oct).replace("-", "−"); octBtn[0].disabled = oct === -2; octBtn[1].disabled = oct === 2; }; setOct(oct);
+    octBtn.forEach((b) => b.addEventListener("click", () => { setOct(oct + +b.dataset.o); remember(); }));
+    addEventListener("keydown", (e) => { const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0; if (!d || !free() || e.ctrlKey || e.metaKey || e.altKey || !isVis() || $("dialog[open]") || !$("#term").hidden || (e.target.matches && e.target.matches("input,textarea,select"))) return; e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return; setOct(oct + d); remember(); }, true);
+    function mode() { octEl.hidden = !free(); padsEl.hidden = $("#sRootBox").hidden = $("#scaleRun").hidden = $("#chord").hidden = free(); pianoEl.hidden = !free(); }
     function buildPads() {
       mode();
       padsEl.innerHTML = Array.from({ length: 8 }, (_, i) => `<button type="button" data-i="${i}"><kbd>${keys[i].toUpperCase()}</kbd>${NOTES[semi(i) % 12]}</button>`).join("");
@@ -1093,9 +1098,10 @@
       selWave.innerHTML = WAVES.map((w) => `<option value="${w}">${Y.waves[w]}</option>`).join(""); selWave.value = wave;
       $("#sScaleL").textContent = Y.scale; $("#sRootL").textContent = Y.root; $("#sWaveL").textContent = Y.wave; $("#scaleRun").textContent = Y.run;
       selScale.title = free() ? "" : S[scale][1];
+      $("#sOctL").textContent = Y.oct[0]; octBtn.forEach((b, i) => { b.title = Y.oct[i + 1]; b.setAttribute("aria-label", Y.oct[i + 1]); });
       ambEl.setAttribute("aria-label", Y.back); $$("button", ambEl).forEach((b, i) => { b.textContent = Y.backs[i]; });
     }
-    const remember = () => store.set("rp-synth", JSON.stringify({ scale, root, wave }));
+    const remember = () => store.set("rp-synth", JSON.stringify({ scale, root, wave, oct }));
     selScale.addEventListener("change", () => { scale = selScale.value; selScale.title = free() ? "" : t("scales")[scale][1]; allOff(); buildPads(); remember(); if (!free()) runScale(); });
     selRoot.addEventListener("change", () => { root = +selRoot.value; buildPads(); remember(); });
     selWave.addEventListener("change", () => { wave = selWave.value; remember(); note(0, 0.6); });
@@ -1132,7 +1138,7 @@
     const held = new Map();
     function noteOn(id, m) {
       const a = audio(); if (!a || held.has(id)) return; if (a.state === "suspended") a.resume();
-      const f = 261.63 * Math.pow(2, m / 12), t0 = a.currentTime, g = a.createGain(), lp = a.createBiquadFilter(), peak = wave === "sine" ? 0.6 : wave === "square" ? 0.24 : 0.42;
+      const f = 261.63 * Math.pow(2, m / 12 + oct), t0 = a.currentTime, g = a.createGain(), lp = a.createBiquadFilter(), peak = wave === "sine" ? 0.6 : wave === "square" ? 0.24 : 0.42;
       lp.type = "lowpass"; lp.frequency.setValueAtTime(3200, t0); lp.frequency.setTargetAtTime(1300, t0, 0.5); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + 0.012); g.gain.setTargetAtTime(peak * 0.45, t0 + 0.012, 0.8);
       const os = (wave === "warm" ? [["triangle", 1, 1], ["sawtooth", 1.004, 0.25]] : [[wave, 1, 1]]).map(([type, k, v]) => { const o = a.createOscillator(), og = a.createGain(); o.type = type; o.frequency.value = f * k; og.gain.value = v; o.connect(og); og.connect(g); o.start(t0); return o; });
       g.connect(lp); lp.connect(master); const key = $(`[data-m="${m}"]`, pianoEl); if (key) key.classList.add("on"); held.set(id, { g, os, key });

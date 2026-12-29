@@ -340,12 +340,15 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .synth__ctl select:hover{box-shadow:inset 0 0 0 1.5px var(--fg)}
 .pads{display:grid;grid-template-columns:repeat(8,1fr);gap:7px}
 .pads[hidden],.piano[hidden],#sRootBox[hidden],.synth__btns [hidden]{display:none}
-.pads button{height:calc(clamp(150px,28vh,250px) - 54px);border:0;border-radius:var(--r-pill);background:var(--night);color:#fff;cursor:pointer;font-weight:640;font-stretch:80%;font-size:26px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:14px 0 16px;touch-action:manipulation;transition:transform .5s var(--out),background .5s,color .5s,font-stretch .5s var(--out)}
+.pads button{height:clamp(150px,28vh,250px);border:0;border-radius:var(--r-pill);background:var(--night);color:#fff;cursor:pointer;font-weight:640;font-stretch:80%;font-size:26px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:14px 0 16px;touch-action:manipulation;transition:transform .5s var(--out),background .5s,color .5s,font-stretch .5s var(--out)}
 .pads button kbd{font-size:12px;--rule:rgba(255,255,255,.4);font-weight:500}
 .pads button:hover{background:var(--cobalt)}
 .pads button.on,.pads button:active{background:var(--signal);color:var(--night);font-stretch:125%;transform:translateY(4px);transition-duration:.04s}
 .pads button.on kbd{--rule:var(--night)}
-.synth__scale:has(+[hidden]){grid-column:span 2}
+.octave{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}.octave[hidden]{display:none}
+.octave div{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 5px;background:var(--soft);border-radius:var(--r-pill)}
+.octave button{width:38px;height:38px;border:0;border-radius:50%;background:none;color:var(--fg);font-size:20px;line-height:1;cursor:pointer}.octave button:hover:not(:disabled){background:#DFE4FF}.octave button:disabled{opacity:.35;cursor:default}
+.octave output{font-size:16px;font-weight:500;font-variant-numeric:tabular-nums}
 .piano{display:grid;grid-template-rows:1fr 1fr;gap:8px;height:clamp(150px,28vh,250px);touch-action:none;-webkit-user-select:none;user-select:none}
 .piano__row{position:relative}
 .piano button{position:absolute;top:0;border:0;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:space-between;transition:background .3s,color .3s}
@@ -817,3 +820,5 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .st:not(.is-more) .st__bar>label,.st:not(.is-more) .st__bar>[data-do=undo],.st:not(.is-more) .st__bar>[data-do=clear],.st:not(.is-more) .st__bar>[data-do=own],.st:not(.is-more) .st__bar>[data-do=surprise]{display:none}
 .st__time{flex:none;overflow:auto hidden}.st__grid{min-width:1240px;grid-template-rows:26px;grid-auto-rows:48px}.st__lab{padding-right:9px;gap:0}.st__mute{width:27px;height:44px;background:none!important}.st__mute[aria-pressed="true"]{height:30px}.is-edit .st__row:not(.is-sel){display:none}.is-edit .st__time{min-height:0}
 .st__loops{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}.st__loops button{width:auto}.is-edit .st__panel{flex:none}.st__edit{height:340px;flex:none}.st__panel{flex:1}}
+.synth__btns .listen{margin-left:auto;width:46px;padding:0;justify-content:center;box-shadow:none;background:none;color:var(--fg)}.synth__btns .listen svg{width:24px;height:24px;margin:0}.synth__btns .listen:hover{background:var(--soft);color:var(--fg)}
+@media (max-width:1100px){.synth__btns .btn:not(.listen){padding:0 13px}.synth__btns{gap:6px}}
