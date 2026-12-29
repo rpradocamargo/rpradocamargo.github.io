@@ -133,7 +133,7 @@
   function partsOf(p) { // stops inside a section, measured from its top
     const h = p.offsetHeight - (p.extra || 0), vh = SH(), top = p.getBoundingClientRect().top, end = Math.min(h, Math.ceil(contentEnd(p, top)) + 40) - vh, list = [0];
     if (end < 40) return list; // only its bottom padding is out of sight
-    const pad = barH() + (p.id === "brands" ? 0 : 14); // the brand names sit close together
+    const say = $(".g2__say", p), pad = barH() + (say ? say.offsetHeight + 4 : p.id === "brands" ? 0 : 14); // the brand names sit close together; the game keeps its alerts under the bar
     const cards = $$(PARTS, p).map((c) => { const r = c.getBoundingClientRect(); return [r.top - top - pad, r.bottom - top]; }).filter((c) => c[1] > c[0] + pad);
     for (let x = 0; ;) {
       const next = cards.find((c) => c[1] > x + vh + 4 && c[0] > x + vh * 0.18);
@@ -144,7 +144,7 @@
   }
   function setParts() {
     panels.forEach((p) => {
-      const all = V && p.offsetHeight ? partsOf(p) : [0], list = all.slice(1), more = V ? Math.max(0, all[all.length - 1] - (p.offsetHeight - (p.extra || 0) - LH())) : 0;
+      const all = V && p.offsetHeight ? partsOf(p) : [0], list = p.id === "play" ? all.slice(1, 2) : all.slice(1), more /* inside the game the finger scrolls freely to the end: a stop there hid the buttons just above it */ = V ? Math.max(0, all[all.length - 1] - (p.offsetHeight - (p.extra || 0) - LH())) : 0;
       if (Math.abs(more - (p.extra || 0)) > 1) { p.extra = more; p.style.setProperty("--extra", more + "px"); } // room for the last part to start at the top
       const old = marks.get(p) || [];
       list.forEach((y, i) => { const m = old[i] || p.appendChild(Object.assign(document.createElement("i"), { className: "stop", ariaHidden: "true" })); if (m.style.top !== y + "px") m.style.top = y + "px"; old[i] = m; });
@@ -721,7 +721,17 @@
   })();
 
   /* ---------------- windows: drag, throw, collapse, bring to front ---------------- */
-  let topZ = 5;
+  // a full-screen dialog with its own step in the browser's history, so the back button closes it and nothing else.
+  // Going back takes a moment: opening again meanwhile waits for it, or the late "back" would close the new one.
+  const mine = () => !!(history.state && history.state.full); if (mine()) history.replaceState(null, "", location.href);
+  function sheet(dlg) {
+    let leaving = false, next = null;
+    const done = () => { if (!leaving) return; leaving = false; const f = next; next = null; if (f) f(); };
+    dlg.addEventListener("close", () => { if (mine()) { leaving = true; history.back(); setTimeout(done, 800); } });
+    addEventListener("popstate", () => { if (leaving) done(); else if (dlg.open && !mine()) dlg.close(); });
+    return (show) => { if (dlg.open) return; const go = () => { if (dlg.open) return; dlg.showModal(); history.pushState({ full: 1 }, ""); show(); }; if (leaving) next = go; else go(); };
+  }
+  let topZ = 5, playFull = () => {};
   $$("[data-win]").forEach((win) => {
     const bar = $("[data-drag]", win); if (!bar) return;
     const min = document.createElement("button"); min.type = "button"; min.className = "win__min"; bar.prepend(min);
@@ -740,7 +750,7 @@
       const tx = clamp(x, -LX, LX), ty = clamp(y, -LY, LY); const g = 1 - Math.pow(0.82, dt / 16); x += (tx - x) * g; y += (ty - y) * g; put();
       raf = Math.abs(vx) + Math.abs(vy) > 0.01 || Math.abs(tx - x) + Math.abs(ty - y) > 0.3 ? requestAnimationFrame(slide) : 0;
     }
-    bar.addEventListener("pointerdown", (e) => { if (e.button !== 0 || V || e.target.closest("button")) return; cancelAnimationFrame(raf); raf = 0; s = { px: e.clientX, py: e.clientY, x, y, lx: e.clientX, ly: e.clientY, lt: performance.now() }; vx = vy = 0; bar.setPointerCapture(e.pointerId); win.classList.add("dragging"); });
+    bar.addEventListener("pointerdown", (e) => { if (e.button !== 0 || V || e.target.closest("button") || win.closest("dialog")) return; cancelAnimationFrame(raf); raf = 0; s = { px: e.clientX, py: e.clientY, x, y, lx: e.clientX, ly: e.clientY, lt: performance.now() }; vx = vy = 0; bar.setPointerCapture(e.pointerId); win.classList.add("dragging"); });
     bar.addEventListener("pointermove", (e) => {
       if (!s) return;
       x = soft(s.x + e.clientX - s.px, LX); y = soft(s.y + e.clientY - s.py, LY); put();
@@ -748,7 +758,7 @@
     });
     const up = () => { if (!s) return; if (reduce || performance.now() - s.lt > 90) vx = vy = 0; s = null; win.classList.remove("dragging"); last = performance.now(); raf = requestAnimationFrame(slide); };
     bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
-    bar.addEventListener("dblclick", (e) => { if (e.target.closest("button")) return; cancelAnimationFrame(raf); raf = 0; vx = vy = 0; const x0 = x, y0 = y, t0 = performance.now(); (function home(now) { const k = reduce ? 1 : clamp((now - t0) / 500, 0, 1), e2 = Math.pow(1 - k, 4); x = x0 * e2; y = y0 * e2; put(); if (k < 1) raf = requestAnimationFrame(home); else raf = 0; })(t0); });
+    bar.addEventListener("dblclick", (e) => { if (e.target.closest("button") || win.closest("dialog")) return; cancelAnimationFrame(raf); raf = 0; vx = vy = 0; const x0 = x, y0 = y, t0 = performance.now(); (function home(now) { const k = reduce ? 1 : clamp((now - t0) / 500, 0, 1), e2 = Math.pow(1 - k, 4); x = x0 * e2; y = y0 * e2; put(); if (k < 1) raf = requestAnimationFrame(home); else raf = 0; })(t0); });
   });
 
   /* ---------------- partner network: springs. Pull a partner and the rest follows ---------------- */
@@ -1054,24 +1064,39 @@
     const NOTES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
     const WAVES = ["warm", "sine", "triangle", "square", "sawtooth"];
     const pref = (() => { try { return JSON.parse(store.get("rp-synth") || "{}"); } catch { return {}; } })();
-    let scale = SCALES[pref.scale] ? pref.scale : "dorian", root = NOTES[pref.root] ? +pref.root : 0, wave = WAVES.includes(pref.wave) ? pref.wave : "warm";
+    let scale = SCALES[pref.scale] ? pref.scale : "free", root = NOTES[pref.root] ? +pref.root : 0, wave = WAVES.includes(pref.wave) ? pref.wave : "warm";
     const selScale = $("#sScale"), selRoot = $("#sRoot"), selWave = $("#sWave"), padsEl = $("#pads");
     const keys = "asdfghjk";
-    const semi = (i) => { const sc = SCALES[scale]; return root + sc[i % sc.length] + 12 * Math.floor(i / sc.length); };
+    const semi = (i) => { const sc = SCALES[scale] || SCALES.ionian; return root + sc[i % sc.length] + 12 * Math.floor(i / sc.length); };
+    // the free piano: two rows on the computer keyboard, white keys on Z to / and Q to ], black keys on the row above each. Keys go by position, so every keyboard layout works
+    const LOW = ["KeyZ", "KeyS", "KeyX", "KeyD", "KeyC", "KeyV", "KeyG", "KeyB", "KeyH", "KeyN", "KeyJ", "KeyM", "Comma", "KeyL", "Period", "Semicolon", "Slash"];
+    const HIGH = ["KeyQ", "Digit2", "KeyW", "Digit3", "KeyE", "KeyR", "Digit5", "KeyT", "Digit6", "KeyY", "Digit7", "KeyU", "KeyI", "Digit9", "KeyO", "Digit0", "KeyP", "BracketLeft", "Equal", "BracketRight"];
+    const US = { Comma: ",", Period: ".", Slash: "/", Semicolon: ";", BracketLeft: "[", BracketRight: "]", Equal: "=" }, pianoEl = $("#piano"), free = () => scale === "free";
+    let caps = null; const cap = (c) => ((caps && caps.get(c)) || US[c] || c.slice(-1)).toUpperCase();
+    function buildPiano() {
+      const row = (codes, base) => { const whites = codes.filter((_, i) => ![1, 3, 6, 8, 10].includes(i % 12)).length; let w = 0;
+        return `<div class="piano__row">${codes.map((c, i) => { const black = [1, 3, 6, 8, 10].includes(i % 12), at = black ? w : w++; return `<button type="button" class="${black ? "black" : "white"}" data-m="${base + i}" data-code="${c}" aria-label="${NOTES[i % 12]}" style="--at:${(at / whites).toFixed(5)};--w:${(1 / whites).toFixed(5)}"><kbd>${cap(c)}</kbd></button>`; }).join("")}</div>`; };
+      pianoEl.innerHTML = row(HIGH, 0) + row(LOW, -12);
+    }
+    buildPiano(); // some browsers never tell the keyboard layout, so the piano starts with the common one
+    if (navigator.keyboard && navigator.keyboard.getLayoutMap) navigator.keyboard.getLayoutMap().then((m) => { caps = m; buildPiano(); }).catch(() => {});
+    function mode() { padsEl.hidden = $("#sRootBox").hidden = $("#scaleRun").hidden = $("#chord").hidden = free(); pianoEl.hidden = !free(); }
     function buildPads() {
+      mode();
       padsEl.innerHTML = Array.from({ length: 8 }, (_, i) => `<button type="button" data-i="${i}"><kbd>${keys[i].toUpperCase()}</kbd>${NOTES[semi(i) % 12]}</button>`).join("");
     }
     function texts() {
       const S = t("scales"), Y = t("synth");
-      selScale.innerHTML = Object.keys(SCALES).map((k) => `<option value="${k}">${S[k][0]}</option>`).join("");
+      selScale.innerHTML = `<option value="free">${Y.free}</option>` + Object.keys(SCALES).map((k) => `<option value="${k}">${S[k][0]}</option>`).join("");
       selScale.value = scale;
       selRoot.innerHTML = NOTES.map((n, i) => `<option value="${i}">${n}</option>`).join(""); selRoot.value = String(root);
       selWave.innerHTML = WAVES.map((w) => `<option value="${w}">${Y.waves[w]}</option>`).join(""); selWave.value = wave;
       $("#sScaleL").textContent = Y.scale; $("#sRootL").textContent = Y.root; $("#sWaveL").textContent = Y.wave; $("#scaleRun").textContent = Y.run;
-      selScale.title = S[scale][1];
+      selScale.title = free() ? "" : S[scale][1];
+      ambEl.setAttribute("aria-label", Y.back); $$("button", ambEl).forEach((b, i) => { b.textContent = Y.backs[i]; });
     }
     const remember = () => store.set("rp-synth", JSON.stringify({ scale, root, wave }));
-    selScale.addEventListener("change", () => { scale = selScale.value; selScale.title = t("scales")[scale][1]; buildPads(); remember(); runScale(); });
+    selScale.addEventListener("change", () => { scale = selScale.value; selScale.title = free() ? "" : t("scales")[scale][1]; allOff(); buildPads(); remember(); if (!free()) runScale(); });
     selRoot.addEventListener("change", () => { root = +selRoot.value; buildPads(); remember(); });
     selWave.addEventListener("change", () => { wave = selWave.value; remember(); note(0, 0.6); });
 
@@ -1083,7 +1108,7 @@
       ac = new AC(); master = ac.createGain(); master.gain.value = 0.22;
       const delay = ac.createDelay(); delay.delayTime.value = 0.28; const fb = ac.createGain(); fb.gain.value = 0.32;
       an = ac.createAnalyser(); an.fftSize = 2048;
-      master.connect(an); master.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(an); an.connect(ac.destination);
+      master.connect(an); master.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(an); an.connect(ac.destination); ac.rpOut = an;
       return ac;
     }
     function note(st, len = 0.9) {
@@ -1103,6 +1128,39 @@
       oscs.forEach((o) => { o.start(t0); o.stop(t0 + len + 0.05); });
     }
     const flash = (b) => { if (!b) return; b.classList.add("on"); setTimeout(() => b.classList.remove("on"), 160); };
+    // free piano: a key sounds for as long as it is held
+    const held = new Map();
+    function noteOn(id, m) {
+      const a = audio(); if (!a || held.has(id)) return; if (a.state === "suspended") a.resume();
+      const f = 261.63 * Math.pow(2, m / 12), t0 = a.currentTime, g = a.createGain(), lp = a.createBiquadFilter(), peak = wave === "sine" ? 0.6 : wave === "square" ? 0.24 : 0.42;
+      lp.type = "lowpass"; lp.frequency.setValueAtTime(3200, t0); lp.frequency.setTargetAtTime(1300, t0, 0.5); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + 0.012); g.gain.setTargetAtTime(peak * 0.45, t0 + 0.012, 0.8);
+      const os = (wave === "warm" ? [["triangle", 1, 1], ["sawtooth", 1.004, 0.25]] : [[wave, 1, 1]]).map(([type, k, v]) => { const o = a.createOscillator(), og = a.createGain(); o.type = type; o.frequency.value = f * k; og.gain.value = v; o.connect(og); og.connect(g); o.start(t0); return o; });
+      g.connect(lp); lp.connect(master); const key = $(`[data-m="${m}"]`, pianoEl); if (key) key.classList.add("on"); held.set(id, { g, os, key });
+    }
+    function noteOff(id) {
+      const n = held.get(id); if (!n) return; held.delete(id); const t0 = ac.currentTime; n.g.gain.cancelScheduledValues(t0); n.g.gain.setTargetAtTime(0.0001, t0, 0.07); n.os.forEach((o) => o.stop(t0 + 0.6));
+      if (n.key && ![...held.values()].some((x) => x.key === n.key)) n.key.classList.remove("on");
+    }
+    const allOff = () => [...held.keys()].forEach(noteOff);
+    addEventListener("blur", allOff); addEventListener("keyup", (e) => noteOff(e.code));
+    pianoEl.addEventListener("pointerdown", (e) => { const b = e.target.closest("[data-m]"); if (!b || e.button) return; if (b.hasPointerCapture(e.pointerId)) b.releasePointerCapture(e.pointerId); noteOn("p" + e.pointerId, +b.dataset.m); });
+    pianoEl.addEventListener("pointerover", (e) => { const b = e.target.closest("[data-m]"), id = "p" + e.pointerId; if (b && held.has(id) && held.get(id).key !== b) { noteOff(id); noteOn(id, +b.dataset.m); } }); // slide across the keys
+    ["pointerup", "pointercancel"].forEach((n) => addEventListener(n, (e) => noteOff("p" + e.pointerId)));
+    pianoEl.addEventListener("keydown", (e) => { const b = e.target.closest("[data-m]"); if (b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); noteOn(e.code, +b.dataset.m); } });
+    // instruments, background sounds and the studio live in studio.js, fetched the first time they are needed
+    let kit = null; const load = () => (kit = kit || new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/studio.js" + (($('script[src*="main.js"]') || {}).src || "").replace(/^[^?]*/, ""); s.onload = () => ok(window.RPMusic); s.onerror = () => { kit = null; s.remove(); no(); }; document.head.append(s); }));
+    const KINDS = ["pad", "rain", "water", "birds", "fire", "wind"], back = new Map(), ambEl = $("#amb"), hush = (k) => { const b = back.get(k); if (!b) return; clearInterval(b.timer); b.g.gain.setTargetAtTime(0, ac.currentTime, 0.25); setTimeout(() => b.g.disconnect(), 1600); back.delete(k); $(`[data-k="${k}"]`, ambEl).setAttribute("aria-pressed", "false"); };
+    ambEl.innerHTML = KINDS.map((k) => `<button type="button" data-k="${k}" aria-pressed="false"></button>`).join("");
+    ambEl.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-k]"); if (!b) return; const k = b.dataset.k; if (back.has(k)) return hush(k);
+      const a = audio(); if (!a) return; if (a.state === "suspended") a.resume(); b.setAttribute("aria-pressed", "true"); const it = { g: a.createGain(), timer: 0 }; it.g.gain.value = 0.25; // a quarter of a piano note: they stay behind what is played
+      it.g.connect(an); back.set(k, it);
+      try { const M = await load(); if (back.get(k) !== it) return; let next = a.currentTime + 0.05; const go = () => { while (next < a.currentTime + 6) { M.ambient(a, it.g, k, next, 8, k === "pad" ? [48, 55, 62, 67].map((m) => m + (free() ? 0 : root > 6 ? root - 12 : root)) : null); next += 8; } }; go(); it.timer = setInterval(go, 2000); } catch { hush(k); }
+    });
+    const studio = async (code) => { KINDS.forEach(hush); allOff(); try { (await load()).open({ audio, store, sheet, lang: () => lang }, code); } catch {} };
+    $("#studioOpen").addEventListener("click", () => { audio(); studio(); });
+    const fromLink = () => { const m = /^#song=(.+)$/.exec(location.hash); if (!m) return; history.replaceState(null, "", location.pathname + location.search + (V ? "" : "#offline")); if (!V) goTo($("#offline")); studio(m[1]); }; // someone's song, sent as a link
+    setTimeout(fromLink, 0); addEventListener("hashchange", fromLink);
     const padAt = (i) => $(`button[data-i="${i}"]`, padsEl);
     const play = (i, len) => { note(semi(i), len); flash(padAt(i)); };
     padsEl.addEventListener("pointerdown", (e) => { const b = e.target.closest("[data-i]"); if (b) play(+b.dataset.i); });
@@ -1110,6 +1168,7 @@
     addEventListener("keydown", (e) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !$("#term").hidden || $("dialog[open]")) return;
       const tg = e.target; if (tg && (tg.tagName === "INPUT" || tg.tagName === "SELECT" || tg.tagName === "TEXTAREA")) return;
+      if (free()) { const l = LOW.indexOf(e.code), h = HIGH.indexOf(e.code); if ((l < 0 && h < 0) || !isVis()) return; e.preventDefault(); return noteOn(e.code, l >= 0 ? l - 12 : h); }
       const i = keys.indexOf(e.key.toLowerCase()); if (i < 0 || !isVis()) return;
       play(i);
     });
@@ -1329,7 +1388,7 @@
     const aiStart = (b) => (b < 40 ? Math.min(20, 5 * (b - 1)) : Math.min(50, 10 + 10 * Math.floor(b / 40))); // the level the AI starts a new company with
     const fresh0 = (legacy = 0, boost = { money: 1, time: 1, ai: 1 }) => ({ cash: 300 * boost.money, boost, aic: 0, atrust: 0, realm: 0, gen: 0, next: 0, tune: 0, hold: 0, own: 0, base: 0, spots: 0, fuel: 0, habit: 0, wis: 0, riv: null, force: 0, shield: 0, evSpace: 0, size: 0, home: "br", earned: 0, hours: 8, trust: 50, morale: 70, fear: 0, leads: 0, hot: 0, meet: 0, opps: 0, stale: 0, inv: 0, conns: 0, fol: 0, cfol: 0, heat: 0, inb: 0, queue: 0, phealth: 100, cust: 0, partners: 0,
       ai: aiStart(boost.ai), bv: 2, phase: 0, round: 0, quota: null, legacy, disc: 0, team: Object.fromEntries(ROLE_IDS.map((r) => [r, 0])), staff: [], uid: 0,
-      deals: [], pj: {}, stat: { calls: 0, accepted: 0 }, acc: {}, flags: {}, ev: null, evNext: 60, log: [], day: 0, t: Date.now() });
+      deals: [], pj: {}, stat: { calls: 0, accepted: 0 }, acc: {}, flags: {}, guide: 1, ev: null, evNext: 60, log: [], day: 0, t: Date.now() });
     let s = fresh0(), toastMsg = "", logDirty = true, coKey = "", pjKey = "", evKey = "";
     try {
       const saved = JSON.parse(store.get(KEY) || "null");
@@ -1347,6 +1406,7 @@
         // AIs used to start buying before the company was global, and the map jumped from a country to the World
         if (s.pj.a2a && s.phase < 3) { if (s.realm > 0 || s.aic > 1e6) s.phase = 3; else { delete s.pj.a2a; s.aic = s.atrust = s.habit = 0; } }
         if (!Array.isArray(s.staff)) s.staff = [];
+        if (saved.guide === undefined) s.guide = s.legacy || s.cust >= 1 || s.staff.length || s.flags.cust1 ? 0 : 1; // whoever already sells knows how to play
         if (!Array.isArray(s.deals)) s.deals = [];
       }
     } catch {}
@@ -1370,7 +1430,8 @@
       s.cust = Math.max(0, Math.min(TAM[s.phase], s.cust)); s.aic = clamp(s.aic, 0, ATAM[s.realm]); s.atrust = clamp(s.atrust, 0, 100); s.partners = Math.max(0, s.partners); s.phealth = clamp(s.phealth, 0, 100);
     };
     const say = (k, o) => { s.log.push(o ? { k, o } : { k }); if (s.log.length > 30) s.log.shift(); logDirty = true; };
-    const toast = (k, o) => { toastMsg = fill(G().toast[k], o || {}); };
+    // what your last click did. It stays above the columns, which scroll, and blinks once so the same answer twice is still seen
+    const toast = (k, o) => { toastMsg = fill(G().toast[k], o || {}); if (!reduce) $("#gToast").animate([{ backgroundColor: "#C9D2FF" }, { backgroundColor: "#F1F4FB" }], { duration: 700, easing: "ease-out" }); };
     const room = () => Math.max(0, 1 - s.cust / TAM[s.phase]);
     // whose trust counts: people's at first, then the buying AIs' as they become the customers
     const tr = () => { const w = s.aic / Math.max(1, s.aic + s.cust); return s.trust * (1 - w) + s.atrust * w; };
@@ -1784,6 +1845,10 @@
       else { s.queue -= Math.min(20, s.queue); s.trust -= 2; toast("archive"); }
       clampS(); render();
     }
+    // ---- the guide: one instruction at a time, up to the first hire. 1 = teaching, 2 = the rules in one text, 0 = off ----
+    const guideStep = () => (s.guide === 2 ? "rules" : s.cust >= 1 ? "hire" : s.opps >= 1 ? "deal" : s.meet >= 1 ? "pitch" : s.leads >= 1 || s.hot >= 1 ? "follow" : "email");
+    const learning = () => s.guide === 1 && s.cust < 1; let misses = 0; // while it teaches, an email or a proposal never fails twice in a row, and follow-ups and pitches always work: cold ones work one time in ten, and a beginner would give up
+    const lucky = (p) => { const y = roll(p) || (learning() && misses >= 1); misses = y ? 0 : misses + 1; return y; };
     // ---- founder actions ----
     function act(id) {
       const c = cost(id), cc = id === "tune" ? tuneCash() : 0;
@@ -1800,7 +1865,7 @@
       const rm = room();
       switch (id) {
         case "call": s.stat.calls++; s.trust -= s.pj.script ? 0.35 : 0.7; if (roll((0.04 + (s.pj.script ? 0.02 : 0)) * rm)) { s.leads += 1; toast("callYes"); } else toast("callNo"); break;
-        case "email": s.trust -= 0.05; if (roll(replyP() * rm)) { s.leads += 1; toast("emailYes"); } else toast("emailNo"); break;
+        case "email": s.trust -= 0.05; if (lucky(replyP() * rm)) { s.leads += 1; toast("emailYes"); } else toast("emailNo"); break;
         case "link": s.inv += 1; toast("link"); break;
         case "post": { const crowd = Math.sqrt(Math.max(0, s.stat.accepted + s.fol - 100)) * reach(), f = Math.round((8 + s.trust / 5) * reach() + 3 * crowd), hot = crowd * 0.1 * room(); s.fol += f; s.hot += hot; s.inb += hot; s.trust += 2; /* a known name takes off with one post */ toast("post", { f }); posted(); break; }
         case "aipost":
@@ -1825,9 +1890,9 @@
         case "name": toast("name", { p: pickOne(G().planets) }); break;
         case "orbit": { const f = Math.round((8 + s.trust / 5 + 3 * Math.sqrt(s.stat.accepted + s.fol)) * reach()); s.fol += f; posted(); toast("orbit", { f }); break; }
         case "tune": s.ai += 1; toast("tune", { n: Math.floor(s.ai) }); if (s.ai === 3) say("ai3"); break;
-        case "follow": { const warm = s.hot >= 1; if (warm) s.hot -= 1; else s.leads -= 1; if (roll(warm ? (s.pj.crm ? 0.55 : 0.45) : (s.pj.crm ? 0.15 : 0.1))) { s.meet += 1; toast("followYes"); } else toast("followNo"); break; }
-        case "pitch": s.meet -= 1; if (roll(0.6 + s.trust / 500)) { s.opps += 1; toast("pitchOpp"); } else { s.stale += 1; toast("pitchNo"); } break;
-        case "deal": if (roll(closeP())) { s.opps -= 1; s.cust += 1; const k = contract(); toast("pitchYes", k); say("signed", k); } else if (roll(0.25)) { s.opps -= 1; s.stale += 1; toast("dealLost"); } else toast("dealSlip"); break;
+        case "follow": { const warm = s.hot >= 1; if (warm) s.hot -= 1; else s.leads -= 1; if (learning() || roll(warm ? (s.pj.crm ? 0.55 : 0.45) : (s.pj.crm ? 0.15 : 0.1))) { s.meet += 1; toast("followYes"); } else toast("followNo"); break; }
+        case "pitch": s.meet -= 1; if (learning() || roll(0.6 + s.trust / 500)) { s.opps += 1; toast("pitchOpp"); } else { s.stale += 1; toast("pitchNo"); } break;
+        case "deal": if (lucky(closeP())) { s.opps -= 1; s.cust += 1; const k = contract(); toast("pitchYes", k); say("signed", k); } else if (!learning() && roll(0.25)) { s.opps -= 1; s.stale += 1; toast("dealLost"); } else toast("dealSlip"); break;
         case "revive": if (roll(s.pj.crm ? 0.2 : 0.15)) { s.stale -= 1; s.meet += 1; toast("reviveYes"); } else { if (roll(0.3)) s.stale -= 1; toast("reviveNo"); } break;
         case "ppitch": if (roll(0.12 + s.trust / 400 + (s.pj.cases ? 0.05 : 0))) { s.partners += 1; s.phealth = Math.min(100, s.phealth + 10); toast("ppitchYes"); } else toast("ppitchNo"); break;
         case "pengage": { s.phealth += 15; const l = Math.max(1, Math.round(s.partners * 0.5 * rm)); s.hot += l; toast("pengage", { l }); break; }
@@ -1840,7 +1905,7 @@
       if (s.cash < f) return toast("noCash");
       s.cash -= f;
       if (r === "agent") { s.team.agent++; if (!s.flags.agent1) { s.flags.agent1 = 1; s.fear += 5; say("agent1"); } }
-      else { const p = addStaff(r); say("hire", { n: p.n, r }); }
+      else { const p = addStaff(r); say("hire", { n: p.n, r }); if (s.guide === 1) s.guide = 2; }
       render();
     }
     function project(id) {
@@ -1858,7 +1923,7 @@
     }
     function restart(k, end) {
       const home = s.home, b = Object.assign({}, s.boost), net = s.stat.accepted, fol = s.fol, own = Math.min(5, Math.floor(s.team.agent)); if (k) b[k] += BOOST[end];
-      s = fresh0(s.legacy + 1, b); s.flags.start = 1; say(end); if (k) say("restart_" + k, { x: big(b[k]) });
+      s = fresh0(s.legacy + 1, b); s.flags.start = 1; s.guide = 0; say(end); if (k) say("restart_" + k, { x: big(b[k]) });
       s.team.agent = s.own = own; if (own) { s.flags.agent1 = 1; say("own", { n: own }); }
       s.trust = Math.min(80, 50 + 8 * Math.log10(1 + net)); s.stat.accepted = net; s.fol = fol; s.conns = net * 0.25; // people are yours, the company page is not. Some reply when you announce the new one
       s.home = home; s.ev = { k: "home", id: 0, id2: 0, ttl: EV_TTL }; // where does this one start?
@@ -1910,7 +1975,32 @@
     evEl.addEventListener("click", (e) => { const b = e.target.closest("[data-e]"); if (b) decide(+b.dataset.e); });
     $g("gQueue").addEventListener("click", (e) => { const b = e.target.closest("[data-q]"); if (b) triage(b.dataset.q); });
     $g("gReset").addEventListener("click", () => { if (confirm(G().resetQ)) { s = fresh0(); desks.clear(); coKey = pjKey = evKey = officeKey = ""; logDirty = true; toastMsg = ""; milestones(); save(); render(); } });
-    $("#gameStart").addEventListener("click", () => { goTo(V ? $("#play .win") : $("#play")); setTimeout(() => $('[data-a="call"]', actsEl).focus({ preventScroll: true }), reduce ? 0 : 700); });
+    const full = $("#full"), gameWin = $("#play .win--engine"), hole = document.createElement("div"); hole.className = "win--engine hole"; const openFull = sheet(full);
+    playFull = () => openFull(() => {
+      gameWin.classList.remove("is-min"); hole.style.height = gameWin.offsetHeight + "px"; gameWin.replaceWith(hole); full.append(gameWin); full.scrollTop = 0;
+      coached = ""; render(); const b = guideEl() || $("[data-a]:not([hidden])", actsEl); if (b) b.focus({ preventScroll: true });
+    });
+    full.addEventListener("close", () => { hole.replaceWith(gameWin); $("#gameStart").focus({ preventScroll: true }); });
+    $("#gExit").addEventListener("click", () => full.close());
+    const startBtn = $("#gameStart"); startBtn.onclick = null; startBtn.addEventListener("click", () => playFull());
+    if (window.rpPlay) setTimeout(() => playFull(), 0); // clicked before the game had loaded
+    const coachEl = $g("gCoach"); let coached = "";
+    const guideEl = () => { const k = s.guide === 1 && guideStep(); return k ? (k === "hire" ? $('[data-r="assistant"] button', hireEl) : $(`[data-a="${k}"]`, actsEl)) : null; };
+    $("button", coachEl).addEventListener("click", () => { s.guide = 0; render(); save(); });
+    $g("gHow").addEventListener("click", () => { s.guide = 2; render(); if (full.open) full.scrollTop = 0; });
+    function coach() {
+      const L = G(), k = s.guide ? guideStep() : "", to = guideEl(), out = k && k !== "rules" && k !== "hire" && s.hours < cost(k);
+      gameWin.classList.toggle("solo", !$$(".g2__grow li", gameWin).some((x) => !x.hidden)); // nothing to buy yet: no empty column
+      coachEl.hidden = !k; $g("gHow").hidden = !!k || space();
+      $$(".is-next", gameWin).forEach((b) => { if (b !== to) b.classList.remove("is-next"); }); if (to) to.classList.add("is-next");
+      if (!k) { coached = ""; return; }
+      putTxt($("p", coachEl), out ? L.coach.wait : fill(L.coach[k], { a: (L.acts[k] || [""])[0] })); putTxt($("button", coachEl), k === "rules" ? L.coach.ok : L.coach.skip);
+      if (k === coached) return;
+      const first = !coached; coached = k; if (!to || (first && !full.open)) return;
+      const box = V ? (full.open ? full : null) : to.closest(".g2__grow,.g2__you"), scr = box && !V && getComputedStyle(box).display === "contents" ? box.parentNode : box; if (!scr) return; // bring the button into sight
+      const a = to.getBoundingClientRect(), b = scr.getBoundingClientRect(), top = V ? coachEl.parentNode.getBoundingClientRect().bottom : b.top + 34;
+      const d = a.bottom > b.bottom - 12 ? a.bottom - b.bottom + 60 : a.top < top ? a.top - top - 12 : 0; if (d) scr.scrollBy({ top: d, behavior: reduce ? "auto" : "smooth" });
+    }
     // the team, page by page. A click on someone opens what you can do for them, over the desk and its neighbour
     const perPage = () => (s.team.agent > 0 ? 6 : 8), pagerEl = $g("gPager");
     let deskPage = 0, sel = 0; // sel: a person's id, "bots" or "layoff"
@@ -2154,13 +2244,13 @@
           return `<li>${fill(L.log[en.k] || "", o)}</li>`;
         }).join("");
       }
-      renderOffice(dt);
+      renderOffice(dt); coach();
     }
     function labels() {
       const L = G();
       [["gCashL", "cash"], ["gRevL", "rev"], ["gCustL", "cust"], ["gHoursL", "hours"], ["gTrustL", "trust"], ["gMoraleL", "morale"], ["gDayL", "day"]].forEach(([id, k]) => { $g(id).textContent = L.stats[k]; });
       $g("gYouH").textContent = L.you; $g("gProjH").textContent = L.projH; $g("gCoH").textContent = L.co; $g("gOfficeH").textContent = L.office; layEl.textContent = L.desk.layoff; $$("button", pagerEl).forEach((b, i) => { b.setAttribute("aria-label", i ? L.desk.next : L.desk.prev); });
-      $g("gSaved").textContent = L.saved; $g("gReset").textContent = L.reset; $g("gCtaA").textContent = L.cta; $g("gCtaAiA").textContent = L.ctaAi; $g("gCtaAiA").href = "https://metrixonegroup.com/?lang=" + lang;
+      $g("gSaved").textContent = L.saved; $g("gReset").textContent = L.reset; $g("gHow").textContent = L.coach.how; $g("gCtaA").textContent = L.cta; $g("gCtaAiA").textContent = L.ctaAi; $g("gCtaAiA").href = "https://metrixonegroup.com/?lang=" + lang;
       coKey = pjKey = evKey = officeKey = ""; logDirty = true; render();
     }
     function save() { s.t = Date.now(); store.set(KEY, JSON.stringify(s)); }
@@ -2229,7 +2319,7 @@ spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" targe
       goto: (a) => { const id = sections[(a || "").trim().toLowerCase()]; if (!id || !$("#" + id).offsetWidth) return print(t("term.unknown"), "d"); close(); goTo($("#" + id)); },
       slop: () => print(esc(slopParts().map((p) => p[0]).join("")), "d"),
       lang: (a) => { const l = (a || "").trim().toLowerCase().slice(0, 2); if (!LANGS.includes(l)) return print(t("term.langBad"), "d"); applyLang(l, true); print(t("term.lang"), "g"); },
-      game: () => { print(t("term.game"), "g"); setTimeout(() => { close(); goTo(V ? $("#play .win") : $("#play")); setTimeout(() => $('[data-a="call"]').focus({ preventScroll: true }), reduce ? 0 : 700); }, 300); },
+      game: () => { print(t("term.game"), "g"); setTimeout(() => { close(); goTo($("#play")); playFull(); }, 300); },
     };
     cmds.cd = cmds.goto; cmds.cv = cmds.records; cmds.music = cmds.play;
     function open() {
@@ -2242,7 +2332,7 @@ spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" targe
     $("#termClose").addEventListener("click", close);
     addEventListener("keydown", (e) => {
       const t = e.target;
-      if (e.key === "/" && term.hidden && !$("dialog[open]") && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) { e.preventDefault(); open(); }
+      if (e.key === "/" && !e.defaultPrevented && term.hidden && !$("dialog[open]") && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) { e.preventDefault(); open(); }
       else if (e.key === "Escape" && !term.hidden) close();
       else if (!term.hidden && e.key === "Tab") { e.preventDefault(); const f = [input, $("#termClose")]; f[(f.indexOf(document.activeElement) + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
     });
