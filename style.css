@@ -635,12 +635,12 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
   .flow{padding:14px 12px}
 
   .contact__title{font-size:clamp(42px,12.4vw,110px)}
-  #track > .contact{padding-bottom:calc(112px + env(safe-area-inset-bottom) + var(--extra,0px))}
-  .peek{left:0;right:0;bottom:0;height:92px;padding:0 10px;gap:0;justify-content:space-between}
-  .peek button{width:44px;height:76px;flex:1 1 0;min-width:0;display:grid;justify-items:center;align-content:start}
-  .peek img{width:50px;height:50px;margin:0 -8px}
-  .contact.is-on .peek button:nth-child(even){--y:14px;z-index:0}
-  .contact.is-on .peek button:nth-child(odd){--y:44px;z-index:1}
+  #track > .contact{padding-bottom:calc(40px + env(safe-area-inset-bottom) + var(--extra,0px))}
+  /* in the page, whole and easy to tap: at the bottom edge the browser's own bar covered them */
+  .peek{position:relative;left:auto;bottom:auto;height:auto;width:100%;max-width:430px;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 6px;overflow:visible}
+  .peek button,.contact.is-on .peek button,.contact.is-on .peek button:is(:hover,:focus-visible){width:auto;height:64px;display:grid;place-items:center;transform:none}
+  .peek img{width:58px;height:58px;margin:0}
+  .peek button:active img{transform:scale(.94)}
   .app.mail{margin:auto 12px 12px;width:auto;max-width:none;max-height:calc(100dvh - 24px);height:fit-content;border-radius:var(--r-win)}
   .app__body{gap:14px;padding-bottom:16px}
   .app__txt,.app__foot{padding-left:18px;padding-right:18px}
