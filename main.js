@@ -347,11 +347,11 @@
     barParts.forEach((el, i) => setPart(el, V ? null : at(x + barX[i])));
     solidBar();
     if (!V && !animating) { resting = active; restX = x - active.offsetLeft; }
-    if (V) root.style.setProperty("--prog", clamp(x / m, 0, 1).toFixed(4));
+    if (V) bar.style.setProperty("--prog", clamp(x / m, 0, 1).toFixed(5));
     else {
       const a = railAt(x, 0) - 4, b = railAt(x + view, 1) + 4;
-      railView.style.width = (b - a).toFixed(1) + "px";
-      railView.style.transform = `translateX(${a.toFixed(1)}px)`;
+      const rw = (b - a).toFixed(2) + "px"; if (railView.style.width !== rw) railView.style.width = rw;
+      railView.style.transform = `translateX(${a.toFixed(3)}px)`;
     }
     // career line: fills up to the middle of the screen
     if (timeline.offsetWidth) {
@@ -362,7 +362,7 @@
     if (reduce) return;
     panels.forEach((p, i) => {
       const d = V || p.offsetWidth > innerWidth + 4 ? 0 : p.offsetLeft - x;
-      for (const [el, k] of layers[i]) el.style.translate = d && Math.abs(d) < view ? `${(d * k).toFixed(1)}px 0` : "";
+      for (const [el, k] of layers[i]) el.style.translate = d && Math.abs(d) < view ? `${(d * k).toFixed(3)}px 0` : "";
     });
   }
   // sections change size when the web font arrives or the language changes: stay on the same spot of the same section
@@ -512,7 +512,7 @@
       letters.forEach((l, i) => {
         const d = Math.hypot(px - spots[i][0], (py - spots[i][1]) * 1.3) / (size * 0.42);
         const to = near ? 78 + 47 * Math.exp(-d * d) : 118, n = l.w + (to - l.w) * ease;
-        if (Math.abs(to - l.w) > 0.2) { l.w = n; l.s.style.fontStretch = n.toFixed(1) + "%"; busy = true; }
+        if (Math.abs(to - l.w) > 0.2) { l.w = n; l.s.style.fontStretch = n.toFixed(2) + "%"; busy = true; }
       });
       if (busy) raf = requestAnimationFrame(frame);
     }
@@ -598,8 +598,13 @@
     for (let la = -75; la <= 75; la += 15) grid.push(Array.from({ length: 91 }, (_, i) => vec(la, -180 + i * 4)));
     const cities = Object.entries(CITIES).map(([n, ll]) => ({ n, v: vec(...ll) }));
     const st = { lon: o.lon, lat: o.lat, cx: 0, cy: 0, s: 1 };
-    let born = 0, cl, sl, cp, sp;
+    let born = 0, was = 0, cl, sl, cp, sp; const tags = {};
     const P = (v) => { const a = v[0] * cl + v[1] * sl; return [v[1] * cl - v[0] * sl, sp * a - cp * v[2], sp * v[2] + cp * a]; };
+    const cut = (pts, a, b) => { // the piece of a line from a to b, both may fall between points
+      const n = pts.length - 1; a = clamp(a, 0, n); b = clamp(b, 0, n); if (b <= a) return [];
+      const mid = (x) => { const i = Math.min(n - 1, Math.floor(x)), f = x - i, p = pts[i], q = pts[i + 1]; return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f]; };
+      return [mid(a), ...pts.slice(Math.floor(a) + 1, Math.ceil(b)), mid(b)];
+    };
     const seen = (p) => p[2] > 0 || p[0] * p[0] + p[1] * p[1] > 1;
     function path(pts, front, test) {
       let pen = false;
@@ -623,26 +628,24 @@
       if (K.rim) { ctx.beginPath(); ctx.arc(cx, cy, s, 0, 7); stroke(K.rim, 1.25); }
       // land: dots, brighter towards the middle
       const d = o.dot * dpr;
-      for (let b = 0; b < 3; b++) {
-        ctx.fillStyle = K.dots[b]; ctx.beginPath();
-        for (const v of dots) { const p = P(v); if (p[2] <= 0) continue; const bin = p[2] < 0.35 ? 0 : p[2] < 0.7 ? 1 : 2; if (bin !== b) continue; const X = cx + p[0] * s, Y = cy + p[1] * s; if (X > -9 && X < w + 9 && Y > -9 && Y < h + 9) ctx.rect(X - d / 2, Y - d / 2, d, d); }
-        ctx.fill();
-      }
+      const bins = [new Path2D(), new Path2D(), new Path2D()];
+      for (const v of dots) { const a = v[0] * cl + v[1] * sl, z = sp * v[2] + cp * a; if (z <= 0) continue; const X = cx + (v[1] * cl - v[0] * sl) * s, Y = cy + (sp * a - cp * v[2]) * s; if (X > -9 && X < w + 9 && Y > -9 && Y < h + 9) bins[z < 0.35 ? 0 : z < 0.7 ? 1 : 2].rect(X - d / 2, Y - d / 2, d, d); }
+      bins.forEach((b, i) => { ctx.fillStyle = K.dots[i]; ctx.fill(b); });
       ctx.beginPath(); land.coast.forEach((r) => path(r, true)); stroke(K.coast, o.coastW);
       // routes: each one draws itself, then a light keeps travelling along it
       const tails = [];
       ctx.beginPath();
       arcs.forEach((pts, i) => {
         const grow = clamp((age - 0.5 - i * 0.07) / 1.4, 0, 1); if (!grow) return;
-        path(grow < 1 ? pts.slice(0, Math.max(2, Math.ceil((1 - Math.pow(1 - grow, 3)) * pts.length))) : pts, true, seen);
+        path(grow < 1 ? cut(pts, 0, (1 - Math.pow(1 - grow, 3)) * (pts.length - 1)) : pts, true, seen);
         if (reduce || grow < 1) return;
         const f = ((age * 0.17 + i * 0.137) % 1.3) * pts.length;
-        tails.push(pts.slice(Math.max(0, Math.floor(f - 13)), clamp(Math.floor(f), 0, pts.length)));
+        if (f - 13 < pts.length) tails.push([pts, f]);
       });
       stroke(K.arc, 1.25);
       for (let q = 1; q <= 4; q++) {
         ctx.beginPath();
-        for (const tail of tails) { const n = tail.length; if (n > 4) path(tail.slice(Math.floor(((q - 1) * n) / 4), Math.floor((q * n) / 4) + 1), true, seen); }
+        for (const [pts, f] of tails) path(cut(pts, f - 13 + (q - 1) * 3.25, f - 13 + q * 3.25), true, seen);
         ctx.globalAlpha = q / 4; stroke(K.light, 2.6);
       }
       ctx.globalAlpha = 1;
@@ -653,19 +656,21 @@
         if (home) { const k = reduce ? 0.4 : (age * 0.55) % 1; ctx.globalAlpha = 1 - k; ctx.beginPath(); ctx.arc(X, Y, (5 + k * 24) * dpr, 0, 7); stroke(K.home, 2); ctx.globalAlpha = 1; }
         ctx.fillStyle = home ? K.home : K.city; ctx.beginPath(); ctx.arc(X, Y, (home ? 5.5 : 2.6) * dpr, 0, 7); ctx.fill();
       });
-      if (o.names && !o.names()) return;
+      if (o.names && !o.names()) return; const soft = reduce ? 1 : 1 - Math.pow(0.9, clamp(now - was, 0, 64) / 16); was = now;
       NAMED.forEach((n) => {
-        const p = P(vec(...CITIES[n])); if (p[2] < 0.42) return;
+        const p = P(vec(...CITIES[n])), tag = tags[n] || (tags[n] = { a: 0, left: false }); if (p[2] < 0.42) { tag.a = 0; return; }
         const home = n === "São Paulo", X = cx + p[0] * s, Y = cy + p[1] * s, g = (home ? 14 : 8) * dpr, tw = ctx.measureText(n).width;
         const free = (b) => b[0] > 0 && b[2] < w - 6 * dpr && !boxes.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
         const right = [X + g, Y - fs * 0.7, X + g + tw, Y + fs * 0.7], left = [X - g - tw, right[1], X - g, right[3]];
-        const b = free(right) ? right : free(left) ? left : null; if (!b) return;
+        const sides = tag.left ? [left, right] : [right, left], fit = sides.find(free), stay = fit === sides[0] || !fit; // changes side only once it has faded out
+        tag.a += ((fit && stay ? 1 : 0) - tag.a) * soft; if (!stay && tag.a < 0.04) tag.left = !tag.left; if (tag.a < 0.01) return; const b = sides[0];
         boxes.push([b[0] - 6 * dpr, b[1] - 2 * dpr, b[2] + 6 * dpr, b[3] + 2 * dpr]);
-        ctx.globalAlpha = clamp((p[2] - 0.42) * 6, 0, 1);
+        ctx.globalAlpha = clamp((p[2] - 0.42) * 6, 0, 1) * tag.a;
         if (K.halo) { ctx.strokeStyle = K.halo; ctx.lineWidth = 5 * dpr; ctx.strokeText(n, b[0], Y); }
         ctx.fillStyle = K.city; ctx.fillText(n, b[0], Y); ctx.globalAlpha = 1;
       });
     }
+    if (window.requestIdleCallback) addEventListener("load", () => setTimeout(() => requestIdleCallback(() => { if (isVis() === false && c.offsetWidth) { draw(performance.now()); born = 0; } }), 2500)); // ready before you get there
     let last = performance.now();
     (function loop(now) {
       const dt = Math.min(64, now - last); last = now;
@@ -727,7 +732,7 @@
     if (coarse) return;
     let s = null, x = 0, y = 0, vx = 0, vy = 0, raf = 0, last = 0;
     const LX = 420, LY = 260;
-    const put = () => { win.style.setProperty("--wx", x.toFixed(1) + "px"); win.style.setProperty("--wy", y.toFixed(1) + "px"); };
+    const put = () => { win.style.setProperty("--wx", x.toFixed(3) + "px"); win.style.setProperty("--wy", y.toFixed(3) + "px"); };
     const soft = (v, m) => (Math.abs(v) <= m ? v : Math.sign(v) * (m + (Math.abs(v) - m) * 0.25)); // past the edge it resists
     function slide(now) { // let go while moving and it keeps gliding, then settles
       const dt = Math.min(32, now - last); last = now;
@@ -779,11 +784,11 @@
     function tick(now) {
       const T = now / 1000, frames = clamp((now - last) / 16.7, 0, 12), n = Math.ceil(frames); last = now;
       for (let i = 0; i < n; i++) step(T, frames / n);
-      nodes.forEach((n) => n.el.setAttribute("transform", `translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`));
+      nodes.forEach((n) => n.el.setAttribute("transform", `translate(${n.x.toFixed(3)} ${n.y.toFixed(3)})`));
       rest.forEach((n) => {
         // the line sags towards where the node came from
         const bx = (core.x + n.x) / 2 - n.vx * 5, by = (core.y + n.y) / 2 - n.vy * 5;
-        n.line.setAttribute("d", `M${core.x.toFixed(1)} ${core.y.toFixed(1)}Q${bx.toFixed(1)} ${by.toFixed(1)} ${n.x.toFixed(1)} ${n.y.toFixed(1)}`);
+        n.line.setAttribute("d", `M${core.x.toFixed(3)} ${core.y.toFixed(3)}Q${bx.toFixed(3)} ${by.toFixed(3)} ${n.x.toFixed(3)} ${n.y.toFixed(3)}`);
       });
     }
     tick(0);
@@ -799,20 +804,24 @@
     const showDay = () => { day.textContent = `${t("agent.day")} ${today} ${t("agent.of")} ${DAYS}`; };
     onLang.push(showDay);
     function run() {
-      clearInterval(timer); running = ran = true; log.innerHTML = "";
-      const total = 250000, steps = DAYS * 6, pts = []; let i = 0;
-      timer = setInterval(() => {
-        i++; today = Math.ceil(i / 6); showDay();
-        if (i % 2 === 0) {
+      cancelAnimationFrame(timer); running = ran = true; log.innerHTML = "";
+      const total = 250000, lines = DAYS * 3, pts = [], curve = (f) => total * f * f * (3 - 2 * f), ROW = 26; let i = 0, f = 0, last = 0;
+      const dot = (f) => `${(f * 300).toFixed(2)},${(50 - (curve(f) / total) * 46).toFixed(2)}`;
+      const tick = (now) => {
+        f = reduce ? 1 : Math.min(1, f + (last ? Math.min(100, now - last) : 0) / 9900); last = now;
+        const d = Math.max(1, Math.ceil(f * DAYS)); if (d !== today) { today = d; showDay(); }
+        while (i < Math.floor(f * lines)) {
+          i++; pts.push(dot(i / lines));
           const k = keys[Math.floor(Math.random() * keys.length)], vb = t("verbs")[k], li = document.createElement("li");
           li.innerHTML = `<span>${names[k]}</span>${cap(vb[Math.floor(Math.random() * vb.length)])}`; log.append(li);
           if (log.children.length > 14) log.firstChild.remove();
         }
-        const f = i / steps, val = Math.round(total * (f * f * (3 - 2 * f)) / 1000) * 1000;
-        pipe.textContent = "US$" + fmtNum(val);
-        pts.push(`${(f * 300).toFixed(1)},${(50 - (val / total) * 46).toFixed(1)}`); spark.setAttribute("points", "0,50 " + pts.join(" "));
-        if (i >= steps) { clearInterval(timer); running = false; pipe.textContent = t("agent.final"); }
-      }, reduce ? 1 : 55);
+        const y = f < 1 ? (1 - (f * lines - i)) * ROW : 0; for (const li of log.children) li.style.transform = y ? `translateY(${y.toFixed(3)}px)` : ""; // the list rolls up without stopping
+        pipe.textContent = "US$" + fmtNum(Math.round(curve(f)));
+        spark.setAttribute("points", "0,50 " + pts.join(" ") + " " + dot(f));
+        if (f < 1) timer = requestAnimationFrame(tick); else { running = false; pipe.textContent = t("agent.final"); }
+      };
+      tick(performance.now());
     }
     $("#agentRun").addEventListener("click", () => { run(); if (V) goTo($("#agent .win")); });
     const sec = $("#agent");
@@ -829,7 +838,7 @@
       $$("[data-count]", sec).forEach((el) => {
         const b = el.closest("b"); b.style.minWidth = b.offsetWidth + "px";
         const to = parseFloat(el.dataset.count), dec = +(el.dataset.dec || 0), t0 = performance.now(), dur = 1600;
-        const f = (now) => { const p = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - p, 3); el.textContent = (to * e).toFixed(dec); if (p < 1) requestAnimationFrame(f); };
+        const f = (now) => { const p = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - p, 3); const n = (to * e).toFixed(dec); if (el.textContent !== n) el.textContent = n; if (p < 1) requestAnimationFrame(f); };
         requestAnimationFrame(f);
       });
     });
@@ -839,23 +848,21 @@
   (() => {
     const c = $("#terrain"), ctx = c.getContext("2d"), isVis = watch(c);
     const peaks = [[0.12, 0.9], [0.3, 0.55], [0.47, 0.7], [0.62, 0.45], [0.78, 0.8], [0.9, 0.5]];
-    function hgt(x, z, t) {
-      let v = 0;
-      for (const [px, pa] of peaks) { const dx = (x - px) * 9, dz = (z - 0.45) * 5; v += pa * Math.exp(-(dx * dx + dz * dz)); }
-      v += 0.06 * Math.sin(x * 40 + t * 0.6) * Math.sin(z * 18 - t * 0.4);
-      return v;
-    }
+    const rows = 34, cols = 140, wave = new Float32Array(cols + 1); // the mountains never change, only the ripple over them
+    const hills = Array.from({ length: rows }, (_, r) => Float32Array.from({ length: cols + 1 }, (_, k) => peaks.reduce((v, [px, pa]) => { const dx = (k / cols - px) * 9, dz = (r / (rows - 1) - 0.45) * 5; return v + pa * Math.exp(-(dx * dx + dz * dz)); }, 0)));
     function draw(now) {
       const { w, h } = fitCanvas(c); const t = reduce ? 0 : now / 1000;
       ctx.clearRect(0, 0, w, h);
-      const rows = 34, cols = 140, horizon = h * 0.3;
+      const horizon = h * 0.3, q = c.getBoundingClientRect(), k0 = w / q.width, from = -q.left * k0 - 20, to = (innerWidth - q.left) * k0 + 20; // only what is on the screen
+      for (let k = 0; k <= cols; k++) wave[k] = 0.06 * Math.sin((k / cols) * 40 + t * 0.6);
       for (let r = 0; r < rows; r++) {
         const z = r / (rows - 1), persp = 0.25 + z * 0.75, y0 = horizon + Math.pow(z, 1.6) * (h - horizon) * 0.95;
         ctx.strokeStyle = `rgba(92,116,255,${(0.14 + z * 0.5).toFixed(2)})`; ctx.lineWidth = 1.1;
         ctx.beginPath();
-        for (let k = 0; k <= cols; k++) {
-          const x = k / cols, X = w / 2 + (x - 0.5) * w * (0.6 + persp * 0.9), Y = y0 - hgt(x, z, t) * h * 0.38 * persp;
-          k ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y);
+        const wide = w * (0.6 + persp * 0.9), at = (X) => ((X - w / 2) / wide + 0.5) * cols, a = clamp(Math.floor(at(from)), 0, cols), b = clamp(Math.ceil(at(to)), 0, cols), rip = Math.sin(z * 18 - t * 0.4), row = hills[r];
+        for (let k = a; k <= b; k++) {
+          const X = w / 2 + (k / cols - 0.5) * wide, Y = y0 - (row[k] + wave[k] * rip) * h * 0.38 * persp;
+          k > a ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y);
         }
         ctx.stroke();
       }
@@ -940,7 +947,7 @@
     const U = 26, C30 = Math.cos(Math.PI / 6), ease = (k) => 1 - Math.pow(1 - clamp(k, 0, 1), 4);
     const col = { white: ["#fff", "#E3E8F6", "#C9D1EB"], blue: ["#5A70FF", "#2B45FF", "#1C31CC"], hot: ["#FF7A57", "#FF5226", "#D93C14"], night: ["#25337F", "#0B1340", "#070D2E"], rose: ["#FFDCE4", "#FFB3C2", "#F598AC"], ipe: ["#FFE17F", "#FFCE33", "#E3B011"] };
     const make = (ox, oy) => {
-      const P = (x, y, z) => `${(ox + (x - y) * C30 * U).toFixed(1)} ${(oy + (x + y) * 0.5 * U - z * U).toFixed(1)}`;
+      const P = (x, y, z) => `${(ox + (x - y) * C30 * U).toFixed(2)} ${(oy + (x + y) * 0.5 * U - z * U).toFixed(2)}`;
       const box = (x, y, z, w, d, h, c) => { const [top, left, right] = col[c]; return `<path fill="${left}" d="M${P(x, y + d, z)}L${P(x + w, y + d, z)}L${P(x + w, y + d, z + h)}L${P(x, y + d, z + h)}Z"/><path fill="${right}" d="M${P(x + w, y + d, z)}L${P(x + w, y, z)}L${P(x + w, y, z + h)}L${P(x + w, y + d, z + h)}Z"/><path fill="${top}" d="M${P(x, y, z + h)}L${P(x + w, y, z + h)}L${P(x + w, y + d, z + h)}L${P(x, y + d, z + h)}Z"/>`; };
       return { box, P };
     };
@@ -952,13 +959,13 @@
       },
       joint(k) { // two halves become one block
         const { box } = make(150, 100), g = 2.1 * (1 - ease(k * 1.15 - 0.15));
-        return box(-0.4, -0.4, 0, 4.8, 4.8, 0.2, "white") + box(0.5, 0.5 - g * 0.6, 0.2, 3, 1.5, 2.4, "blue") + box(0.5, 2 + g * 0.6, 0.2, 3, 1.5, 2.4, "hot") + (k > 0.55 ? box(0.5, 0.5, 2.6 + 1.6 * (1 - ease(k * 2.2 - 1.2)), 3, 3, 0.4, "night") : "");
+        return box(-0.4, -0.4, 0, 4.8, 4.8, 0.2, "white") + box(0.5, 0.5 - g * 0.6, 0.2, 3, 1.5, 2.4, "blue") + box(0.5, 2 + g * 0.6, 0.2, 3, 1.5, 2.4, "hot") + (k > 0.55 ? `<g opacity="${clamp((k - 0.55) * 8, 0, 1).toFixed(3)}">${box(0.5, 0.5, 2.6 + 1.6 * (1 - ease(k * 2.2 - 1.2)), 3, 3, 0.4, "night")}</g>` : "");
       },
       steps(k) { // a staircase, one step at a time, with somebody at the top
         const { box, P } = make(150, 104); let s = box(-0.4, -0.4, 0, 4.8, 4.8, 0.2, "white");
         for (let i = 0; i < 4; i++) { const e = ease(k * 1.8 - i * 0.2); if (e > 0) s += box(0.2, 0.2 + i * 1, 0.2, 3.8, 0.96, (4 - i) * 0.78 * e, i === 0 ? "ipe" : "white"); }
-        const q = clamp(k * 1.6 - 0.35, 0, 1), st = Math.min(3, Math.floor(q * 4)), f = clamp(q * 4 - st, 0, 1), row = 3 - st, hop = q >= 1 ? 0 : Math.sin(Math.PI * f) * 0.5;
-        const [cx, cy] = P(2.1, 0.7 + row, 0.2 + (4 - row) * 0.78 + 0.42 + hop).split(" ");
+        const q = clamp(k * 1.6 - 0.35, 0, 1) * 3, st = Math.min(2, Math.floor(q)), f = q - st, e = f * f * (3 - 2 * f), row = 3 - st - e, top = (i) => (4 - i) * 0.78 * ease(k * 1.8 - i * 0.2), hop = Math.sin(Math.PI * f) * 0.5; // it jumps from one step to the next
+        const [cx, cy] = P(2.1, 0.7 + row, 0.2 + top(3 - st) + (top(2 - st) - top(3 - st)) * e + 0.42 + hop).split(" ");
         return s + `<circle cx="${cx}" cy="${cy}" r="11" fill="#FF5226" stroke="#0B1340" stroke-width="1.5"/>`;
       },
       bars(k) { // one board, both teams' numbers side by side
@@ -967,9 +974,16 @@
         return s;
       },
     };
-    const sec = $("#method"), svgs = $$("[data-iso]", sec), paint = (k) => svgs.forEach((s, i) => { s.innerHTML = DRAW[s.dataset.iso](clamp(k - i * 0.12, 0, 1)); });
+    const sec = $("#method"), svgs = $$("[data-iso]", sec), was = new Map();
+    const put = (s, k) => { // touches only the faces that moved
+      const html = DRAW[s.dataset.iso](clamp(k, 0, 1)), now = html.match(/<(?:path|circle|g)[^>]*>/g), old = was.get(s);
+      if (!old || old.now.length !== now.length) { s.innerHTML = html; was.set(s, { now, els: s.querySelectorAll("path,circle,g") }); return; }
+      now.forEach((x, i) => { if (x !== old.now[i]) for (const [, a, v] of x.matchAll(/([\w-]+)="([^"]*)"/g)) if (old.els[i].getAttribute(a) !== v) old.els[i].setAttribute(a, v); });
+      old.now = now;
+    };
+    const paint = (k) => svgs.forEach((s, i) => put(s, k - i * 0.12));
     let raf = 0;
-    const play = (list) => { cancelAnimationFrame(raf); const t0 = performance.now(); (function f(now) { const k = (now - t0) / 1500; list.forEach((s) => { const i = svgs.indexOf(s); s.innerHTML = DRAW[s.dataset.iso](clamp(k - (list.length > 1 ? i * 0.12 : 0), 0, 1)); }); if (k < 1.5) raf = requestAnimationFrame(f); })(t0); };
+    const play = (list) => { cancelAnimationFrame(raf); const t0 = performance.now(); (function f(now) { const k = (now - t0) / 1500; list.forEach((s) => { const i = svgs.indexOf(s); put(s, k - (list.length > 1 ? i * 0.12 : 0)); }); if (k < 1.5) raf = requestAnimationFrame(f); })(t0); };
     paint(2);
     if (reduce) return;
     io.observe(sec); let done = false;
@@ -1108,19 +1122,20 @@
     $("#scaleRun").addEventListener("click", runScale);
     $("#chord").addEventListener("click", () => { [0, 2, 4, 6].forEach((i, k) => setTimeout(() => play(i, 2.2), k * 70)); });
     // the wave runs across the whole section, behind the synth, with a trail of what was just played
-    const trail = []; let beat = 0;
+    const trail = [], live = new Float32Array(181), buf = new Uint8Array(2048), BEAT = 50; let beat = 0;
     function scope(now) {
       if (isVis()) {
-        const { w, h, dpr } = fitCanvas(c), N = 180, tt = reduce ? 0 : now / 1000, line = new Float32Array(N + 1);
+        const { w, h, dpr } = fitCanvas(c), N = 180, tt = reduce ? 0 : now / 1000, line = live; line.fill(0);
         ctx.clearRect(0, 0, w, h);
         let loud = 0;
-        if (an) { const buf = new Uint8Array(an.fftSize); an.getByteTimeDomainData(buf); for (let i = 0; i <= N; i++) { line[i] = (buf[Math.min(buf.length - 1, Math.floor((i / N) * buf.length * 0.6))] - 128) / 128; loud = Math.max(loud, Math.abs(line[i])); } }
+        if (an) { an.getByteTimeDomainData(buf); for (let i = 0; i <= N; i++) { line[i] = (buf[Math.min(buf.length - 1, Math.floor((i / N) * buf.length * 0.6))] - 128) / 128; loud = Math.max(loud, Math.abs(line[i])); } }
         const calm = Math.max(0, 1 - loud * 9);
         for (let i = 0; i <= N; i++) { const x = i / N; line[i] = line[i] * 1.25 + calm * 0.085 * Math.sin(x * 11 + tt * 0.9) * Math.sin(x * 3.1 - tt * 0.35 + 1); }
-        if (++beat % 3 === 0 || !trail.length) { trail.unshift(line); if (trail.length > 16) trail.pop(); } else trail[0] = line;
-        for (let k = trail.length - 1; k >= 0; k--) {
-          const l = trail[k], y0 = h * 0.885 - k * h * 0.034;
-          ctx.strokeStyle = k ? `rgba(11,19,64,${(0.34 * (1 - k / 17)).toFixed(3)})` : "#FF5226"; ctx.lineWidth = (k ? 1.2 : 3) * dpr;
+        if (now - beat >= BEAT) { beat = now - beat > BEAT * 4 ? now : beat + BEAT; trail.unshift(trail.length > 16 ? trail.pop() : new Float32Array(N + 1)); trail[0].set(line); }
+        const drift = reduce ? 1 : (now - beat) / BEAT;
+        for (let j = trail.length; j >= 0; j--) {
+          const l = j ? trail[j - 1] : line, k = j ? j - 1 + drift : 0, y0 = h * 0.885 - k * h * 0.034;
+          ctx.strokeStyle = j ? `rgba(11,19,64,${Math.max(0, 0.34 * (1 - k / 17)).toFixed(3)})` : "#FF5226"; ctx.lineWidth = (j ? 1.2 : 3) * dpr;
           ctx.beginPath();
           for (let i = 0; i <= N; i++) { const X = (i / N) * w, Y = y0 + l[i] * h * 0.5; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
           ctx.stroke();
@@ -1188,7 +1203,7 @@
   (() => {
     const out = $("#slopOut"), box = $("#slopBox"), gen = $("#slopGen"), hl = $("#slopHl");
     const esc = (v) => v.replace(/[<>&]/g, (m) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m]));
-    let parts = [], shown = 0, total = 0, timer = 0, made = false;
+    let parts = [], shown = 0, total = 0, timer = 0, made = false, typed = false;
     function render() {
       let left = shown, html = "";
       for (const [chars, kind] of parts) {
@@ -1198,7 +1213,7 @@
       }
       out.innerHTML = html + (shown < total ? '<i class="caret"></i>' : "");
       box.classList.toggle("done", shown >= total && total > 0);
-      if (!V) out.scrollTop = shown < total ? out.scrollHeight : 0;
+      if (!V && shown >= total) out.scrollTo({ top: 0, behavior: typed && !reduce ? "smooth" : "auto" });
     }
     function fit() { if (!V) { box.style.height = ""; return; } const was = shown, p = box.closest(".panel");
       p.style.minHeight = p.offsetHeight + "px"; // the page keeps its length while the box is measured, or a reader at the end is thrown back
@@ -1208,11 +1223,19 @@
     let fitW = innerWidth;
     addEventListener("resize", () => { if (made && (!V || innerWidth !== fitW)) fit(); fitW = innerWidth; });
     function generate(instant) {
-      clearInterval(timer); made = true;
+      cancelAnimationFrame(timer); made = true; typed = false;
       parts = slopParts().map(([txt, kind]) => [Array.from(txt), kind]);
       total = parts.reduce((n, p) => n + p[0].length, 0); shown = instant || reduce ? total : 0;
       fit(); render();
-      if (shown < total) timer = setInterval(() => { shown = Math.min(total, shown + 3); render(); if (shown >= total) clearInterval(timer); }, 18);
+      let at = 0, last = 0, y = 0; out.scrollTop = 0;
+      const type = (now) => {
+        const dt = last ? Math.min(100, now - last) : 0; last = now; at = Math.min(total, at + dt / 6); // 167 letters a second
+        if (Math.floor(at) !== shown) { shown = Math.floor(at); typed = true; render(); }
+        if (shown >= total) return;
+        if (!V) { y += (out.scrollHeight - out.clientHeight - y) * (1 - Math.pow(0.88, dt / 16)); out.scrollTop = y; }
+        timer = requestAnimationFrame(type);
+      };
+      if (shown < total) timer = requestAnimationFrame(type);
     }
     gen.addEventListener("click", () => generate(false));
     hl.addEventListener("click", () => { const on = out.classList.toggle("hl"); hl.setAttribute("aria-pressed", on ? "true" : "false"); });
@@ -1919,7 +1942,22 @@
 
     // desks: cosmetic progress per visible person, driven by the same productivity
     const desks = new Map();
-    let officeKey = "";
+    let officeKey = "", crewOn = [], workT = 0;
+    const slide = (el, k) => { el.style.transform = `translateX(${((clamp(k, 0, 1) - 1) * 100).toFixed(3)}%)`; }, putTxt = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+    function moveBars(now) {
+      const dt = Math.min(1, (now - workT) / 1000); workT = now;
+      for (const { d, bar, el, name } of crewOn) {
+        d.p += dt * d.rate;
+        if (d.p >= 1) {
+          d.p %= 1; if (name) { d.task = Math.floor(Math.random() * 4); putTxt(name, d.tasks[d.task % d.tasks.length] + "…"); }
+          if (!reduce) { // the full bar and the flash fade while the next task starts
+            bar.parentNode.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: "ease-out", pseudoElement: "::before" });
+            if (name) { el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: "ease-out", pseudoElement: "::before" }); name.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" }); }
+          }
+        }
+        slide(bar, d.p);
+      }
+    }
     function renderOffice(dt) {
       const L = G(), PER = perPage(), pages = deskPages(), bots = s.team.agent;
       deskPage = Math.min(deskPage, pages - 1);
@@ -1930,7 +1968,7 @@
       const at = `${deskPage + 1} / ${pages}`; if ($("span", pagerEl).textContent !== at) $("span", pagerEl).textContent = at;
       const key = lang + shown.map((p) => p.id + p.r).join(",") + "|" + pages + "|" + (bots > 0) + "|" + sel + "|" + !!s.flags.wild + !!s.pj.autohr;
       if (key !== officeKey) {
-        officeKey = key;
+        officeKey = key; crewOn = [];
         const first = bots ? 2 : 1, cell = (i) => `grid-row:${Math.floor(i / 2) + first};grid-column:${(i % 2) + 1}`; // the agents have the first row
         if (!s.staff.length && !bots) officeEl.innerHTML = `<p class="g2__empty">${s.flags.auto ? L.emptyAuto : L.empty}</p>`;
         else {
@@ -1945,9 +1983,8 @@
         const el = $(".desk--agent", officeEl);
         if (el) {
           let d = desks.get("bots"); if (!d) { d = { p: 0 }; desks.set("bots", d); }
-          d.p = (d.p + dt * Math.min(botProd(), 1e6) * 0.8) % 1;
+          d.rate = Math.min(botProd() * 0.8, 1.5); if (!crewOn.some((x) => x.d === d)) crewOn.push({ d, el, bar: $(".desk__bar b", el) }); // faster than this the eye only sees flicker
           botsN(); const pw = v("might", might()), em = pw < 2 ? L.agentsDesk : fill(L.agentsPow, { n: big(Math.floor(pw)) }), emEl = $("em", el); if (emEl.textContent !== em) emEl.textContent = em;
-          $(".desk__bar b", el).style.width = (d.p * 100).toFixed(1) + "%";
         }
       }
       if (sel === "bots" || sel === "layoff") $$(".deskmenu__b button", officeEl).forEach((b) => {
@@ -1967,12 +2004,11 @@
         const el = $(`.desk[data-id="${p.id}"]`, officeEl); if (!el) return;
         let d = desks.get(p.id);
         if (!d) { d = { p: Math.random(), task: Math.floor(Math.random() * 4) }; desks.set(p.id, d); }
-        d.p += (dt * pr * (1 + (p.k || 0) * COACH)) / ROLES[p.r].dur;
-        if (d.p >= 1) { d.p = 0; d.task = Math.floor(Math.random() * 4); el.classList.remove("done"); void el.offsetWidth; el.classList.add("done"); }
-        const tasks = L.tasks[p.r], mv = base + ((p.m || 1) - 1) * 40;
-        $("em", el).textContent = tasks[d.task % tasks.length] + "…";
-        $(".desk__bar b", el).style.width = (d.p * 100).toFixed(1) + "%";
-        $(".desk__mood", el).textContent = mv > 75 ? "😄" : mv > 55 ? "🙂" : mv > 35 ? "😐" : mv > 18 ? "😟" : "😫";
+        d.rate = Math.min((pr * (1 + (p.k || 0) * COACH)) / ROLES[p.r].dur, 1.5);
+        if (!crewOn.some((x) => x.d === d)) crewOn.push({ d, el, bar: $(".desk__bar b", el), name: $("em", el) });
+        const tasks = d.tasks = L.tasks[p.r], mv = base + ((p.m || 1) - 1) * 40;
+        putTxt($("em", el), tasks[d.task % tasks.length] + "…");
+        putTxt($(".desk__mood", el), mv > 75 ? "😄" : mv > 55 ? "🙂" : mv > 35 ? "😐" : mv > 18 ? "😟" : "😫");
       });
     }
     // the game ticks five times a second and the screen draws sixty: numbers travel from one tick to the next instead of jumping
@@ -1994,7 +2030,7 @@
       const share = v("share" + (s.pj.a2a ? "r" + s.realm : s.phase), s.pj.a2a ? s.aic / ATAM[s.realm] : s.cust / TAM[s.phase]);
       set("gShareL", sp ? L.occupied[s.realm] : s.pj.a2a ? L.realms[s.realm] : L.homes[s.home][s.phase]); set("gShare", s.pj.a2a && share < 0.0001 ? "<0.01%" : `${(share * 100).toFixed(share < 0.1 ? 2 : share < 0.9995 ? 1 : 0)}%`);
       const hh = v("hours", s.hours); set("gHours", `${hh.toFixed(1)} / ${hoursCap().toFixed(0)}h`);
-      $g("gHoursBar").style.width = (hh / hoursCap()) * 100 + "%";
+      slide($g("gHoursBar"), hh / hoursCap());
       const both = s.pj.a2a && !sp, trust = sp ? s.atrust : s.trust; // on Earth, people and AIs side by side
       set("gTrustL", sp ? L.stats.atrust : both ? L.stats.both : L.stats.trust); set("gTrust", Math.round(v(sp ? "atrust" : "trust", trust)) + "%" + (both ? ` / ${Math.round(v("atrust", s.atrust))}%` : "")); $g("gTrust").classList.toggle("bad", trust < 35);
       set("gMorale", Math.round(v("morale", s.morale)) + "%"); $g("gMorale").classList.toggle("bad", s.morale < 40);
@@ -2013,21 +2049,22 @@
       if (s.queue >= 1) {
         set("gQueueTxt", fill(L.queue.txt, { n: big(Math.ceil(v("queue", s.queue))) }));
         const qa = $('[data-q="answer"]', qEl2), qb = $('[data-q="archive"]', qEl2);
-        qa.textContent = fill(L.queue.answer, { x: hrs(speed()) }); qa.disabled = s.hours < speed(); qb.textContent = L.queue.archive;
+        putTxt(qa, fill(L.queue.answer, { x: hrs(speed()) })); qa.disabled = s.hours < speed(); putTxt(qb, L.queue.archive);
       }
       const q = s.quota, qEl = $g("gQuota");
       qEl.hidden = !q;
       if (q) {
         set("gQuotaTxt", fill(L.quota, { r: L.rounds[q.round], c: money(v("rev", rev)), t: money(q.target), d: Math.max(0, Math.ceil((q.start + q.dur - s.day) / DAY)) }));
-        $g("gQuotaBar").style.width = clamp((v("rev", rev) - q.from) / Math.max(1, q.target - q.from), 0, 1) * 100 + "%";
-        $g("gQuotaBar").style.setProperty("--t", ((s.day - q.start) / q.dur * 100).toFixed(1) + "%");
+        $g("gQuotaBar").style.clipPath = `inset(0 ${((1 - clamp((v("rev", rev) - q.from) / Math.max(1, q.target - q.from), 0, 1)) * 100).toFixed(3)}% 0 0 round 4px)`;
+        $g("gQuotaBar").parentNode.style.setProperty("--t", (clamp(v("qday" + q.start, s.day - q.start) / q.dur, 0, 1) * 100).toFixed(3) + "%");
       }
+      if (s.ev && s.ev.k !== "boost" && s.ev.k !== "home") slide($(".g2__evtime b", evEl), v("ttl" + s.ev.k + s.ev.id + s.ev.id2, s.ev.ttl) / EV_TTL);
       botsN();
       const war = $g("gWar"), rv = sp && s.riv && s.riv.length ? s.riv : []; war.hidden = !rv.length;
       if (rv.length) {
-        const key = lang + rv.map((r) => r.k).join(); if (war.dataset.k !== key) { war.dataset.k = key; war.innerHTML = '<i><b class="me"></b>' + rv.map((r) => '<b class="rv' + r.k + '"></b>').join("") + "</i><p>" + rv.map((r) => '<span class="rv' + r.k + '">' + L.rivals[r.k] + " <em></em></span>").join("") + "</p>"; }
-        const bs = war.querySelectorAll("b"), es = war.querySelectorAll("em"); bs[0].style.width = share * 100 + "%";
-        rv.forEach((r, i) => { const a = v("rv" + s.realm + r.k, r.a), t = (a * 100).toFixed(1) + "%" + (r.t > s.day ? " " + L.truce : ""); bs[i + 1].style.width = a * 100 + "%"; if (es[i].textContent !== t) es[i].textContent = t; });
+        const key = lang + rv.map((r) => r.k).join(); if (war.dataset.k !== key) { war.dataset.k = key; war.innerHTML = '<i><b class="me" style="z-index:9"></b>' + rv.map((r, i) => '<b class="rv' + r.k + '" style="z-index:' + (8 - i) + '"></b>').join("") + "</i><p>" + rv.map((r) => '<span class="rv' + r.k + '">' + L.rivals[r.k] + " <em></em></span>").join("") + "</p>"; }
+        const bs = war.querySelectorAll("b"), es = war.querySelectorAll("em"); let edge = share; slide(bs[0], edge);
+        rv.forEach((r, i) => { const a = v("rv" + s.realm + r.k, r.a), t = (a * 100).toFixed(1) + "%" + (r.t > s.day ? " " + L.truce : ""); slide(bs[i + 1], edge += a); if (es[i].textContent !== t) es[i].textContent = t; });
       }
     }
     function render(dt = 0) {
@@ -2051,7 +2088,7 @@
           }).join("");
         }
         $$("[data-e]", evEl).forEach((b) => { const c = evCost(e, EV_OPTS[e.k][+b.dataset.e]); b.disabled = (c.h && s.hours < c.h) || (c.c && s.cash < c.c); });
-        $(".g2__evtime", evEl).hidden = e.k === "boost" || e.k === "home"; $(".g2__evtime b", evEl).style.width = clamp(e.ttl / EV_TTL, 0, 1) * 100 + "%";
+        $(".g2__evtime", evEl).hidden = e.k === "boost" || e.k === "home";
       }
       $$("[data-a]", actsEl).forEach((b) => {
         const a = b.dataset.a, [name, desc] = L.acts[a];
@@ -2135,7 +2172,7 @@
       while (dt > 1) { step(1); dt -= 1; }
       step(dt); events(Math.min(vis, 1)); milestones(); if (gameSeen() !== false) render(Math.min(vis, 1));
     }, 200);
-    (function draw() { if (gameSeen() !== false) nums(); requestAnimationFrame(draw); })();
+    (function draw() { if (gameSeen() !== false) { nums(); moveBars(performance.now()); } requestAnimationFrame(draw); })();
     setInterval(save, 5000);
     addEventListener("pagehide", save);
     document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
