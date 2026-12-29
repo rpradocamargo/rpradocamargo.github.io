@@ -184,7 +184,8 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .g2__stats dd{font-weight:640;font-stretch:84%;font-size:clamp(16px,1.25vw,20px);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .g2__stats dd.bad{color:var(--hot)}
 .g2__hbar{position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--rule)}
-.g2__hbar b{position:absolute;left:0;top:0;bottom:0;background:var(--leaf);transition:width .2s}
+.g2__hbar b{position:absolute;left:0;top:0;bottom:0;background:var(--leaf)}
+.g2__funnel,.g2__li,.g2__quota,.desk__bots{font-variant-numeric:tabular-nums}
 .g2__li{display:flex;flex-wrap:wrap;gap:0 16px;min-height:1.4em;font-size:12.5px;line-height:1.4;color:var(--fg-2)}
 .g2__li.bad{color:var(--hot)}
 .g2__quota{display:flex;align-items:center;gap:10px;font-size:12.5px;font-weight:560}
@@ -256,7 +257,10 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .is-boost .g2__evbtns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:900px){.is-boost .g2__evbtns{grid-template-columns:minmax(0,1fr)}}
 .is-boost .g2__evbtns button{min-height:48px;padding:8px 14px;line-height:1.25}
-.is-boost .g2__evbtns button:last-child{background:none;color:var(--night);box-shadow:inset 0 0 0 1.5px var(--night)}
+@media (min-width:901px){.is-home .g2__evbtns{grid-template-columns:repeat(8,minmax(0,1fr))}.is-home .g2__evbtns button{padding:6px}}
+@media (max-width:360px){.g2__acts{grid-template-columns:repeat(2,minmax(0,1fr))}.g2__acts button{flex-wrap:wrap;min-width:0}}
+@media (max-width:900px){.is-home .g2__evbtns{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.is-boost:not(.is-home) .g2__evbtns button:last-child{background:none;color:var(--night);box-shadow:inset 0 0 0 1.5px var(--night)}
 .g2__evbtns button,.eng__list button{min-height:36px;padding:0 16px;border:0;border-radius:var(--r-pill);background:var(--night);color:#fff;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s,color .15s,transform .1s}
 .g2__evbtns button:hover:not(:disabled),.eng__list button:hover:not(:disabled){background:var(--cobalt)}
 .g2__evbtns button:active:not(:disabled),.eng__list button:active:not(:disabled){transform:scale(.96)}
@@ -654,3 +658,4 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
   .js h2:not(.measure){font-stretch:118%}
   .js .hello__ln:not(.live){font-stretch:118%}
 }
+@media (max-width:360px){.desk--agent .desk__txt em{font-size:11.5px;letter-spacing:-.01em;margin-right:-26px}}
