@@ -238,10 +238,14 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .deskmenu p{display:flex;gap:10px;align-items:baseline;margin:0 40px 8px 4px;font-size:13px;line-height:1.3}
 .deskmenu p span{color:#AEB9EA}
 .deskmenu__x{position:absolute;top:2px;right:4px;width:40px;height:34px;border:0;background:none;color:#fff;font-size:13px;cursor:pointer}
-.deskmenu__b{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.deskmenu__b{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:6px}
+@media (max-width:900px){.deskmenu__b[style]{grid-template-columns:1fr 1fr}}
+.g2__lay{margin:0 auto 0 14px;min-height:32px;padding:0 4px;border:0;background:none;font-size:13px;font-weight:600;color:var(--fg-2);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+@media (max-width:360px){.g2__lay{margin-left:4px}.g2__offh{padding-right:0}.g2__pager button{width:32px;min-width:0}.g2__pager span{min-width:0}}
+.g2__lay:hover{color:var(--hot)}
 .deskmenu__b button{min-height:46px;padding:4px 6px;border:0;border-radius:14px;background:#fff;color:var(--night);font:inherit;cursor:pointer}
 .deskmenu__b b{display:block;font-size:13px;font-weight:640;line-height:1.25}
-.deskmenu__b small{font-size:12px;line-height:1.2;color:#4A5480}
+.deskmenu__b small{display:block;white-space:pre-line;font-size:12px;line-height:1.2;color:#4A5480}
 .deskmenu__b button:hover:not(:disabled){background:#DFE4FF}
 .deskmenu__b button:disabled{opacity:.5;cursor:not-allowed}
 @media (max-width:900px),(max-height:620px),(pointer:coarse){.g2__pager button{width:44px;height:44px}}
@@ -250,7 +254,6 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .g2__queue{background:var(--rose)}
 .g2__evbtns{display:flex;flex-wrap:wrap;gap:6px}
 .is-boost .g2__evbtns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-.g2__acts [data-a="nego"]{order:-1}
 @media (max-width:900px){.is-boost .g2__evbtns{grid-template-columns:minmax(0,1fr)}}
 .is-boost .g2__evbtns button{min-height:48px;padding:8px 14px;line-height:1.25}
 .is-boost .g2__evbtns button:last-child{background:none;color:var(--night);box-shadow:inset 0 0 0 1.5px var(--night)}
