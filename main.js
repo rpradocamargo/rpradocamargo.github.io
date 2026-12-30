@@ -2295,7 +2295,7 @@
   // a dialog grows out of the button that opened it
   const growFrom = (dlg, el) => { const r = el && el !== document.body && el.getBoundingClientRect(); dlg.style.transformOrigin = r && r.width ? `${Math.round(r.left + r.width / 2 - dlg.offsetLeft)}px ${Math.round(r.top + r.height / 2 - dlg.offsetTop)}px` : ""; };
 
-  /* ---------------- side projects, peeking over the bottom edge of the last section ---------------- */
+  /* ---------------- side projects, standing whole on the bottom edge of the last section ---------------- */
   const APPS = [["metrixai", "Metrix One AI", "https://metrixoneai.pages.dev/escritorio/?passeio"], ["mensal", "Mensal Pet", "https://mensal-pet.pages.dev/"], ["starcraft", "Better StarCraft Remastered", "https://github.com/rpradocamargo/better-starcraft-remastered"], ["fonu", "Fonu", "https://fonu.pages.dev/"], ["redragon", "Better Redragon King Pro 4K", "https://apps.microsoft.com/detail/9PJXPV4TKCRQ"], ["legado", "Legado", "https://legado-duf.pages.dev/"], ["taskbar", "Taskbar Calendar", "https://rpcamargo.com/taskbar-calendar/"], ["sc2", "SC2 Optimizer", "https://apps.microsoft.com/detail/9PCBL6F3K6W6"], ["partner", "PartnerPilot", "https://partner-pilot.pages.dev/"]];
   (() => {
     const box = $("#peek"), dlg = $("#app"); let at = 0;
@@ -2325,7 +2325,7 @@
     els.forEach((el) => { el.dataset.tip = el.title; el.removeAttribute("title"); });
     const show = (el) => {
       tip.textContent = el.dataset.tip;
-      const r = el.getBoundingClientRect(), box = el.closest(".peek"), top = !box ? r.bottom + 8 : (V ? r.top : box.getBoundingClientRect().bottom - 76) - tip.offsetHeight - 8; // under the social icons, clear of the buttons. A peeking icon is still on its way up
+      const r = el.getBoundingClientRect(), box = el.closest(".peek"), top = !box ? r.bottom + 8 : (V ? r.top : box.getBoundingClientRect().bottom - 92) - tip.offsetHeight - 8; // under the social icons, clear of the buttons. A peeking icon is still on its way up
       tip.style.transform = `translate(${Math.round(clamp(r.left + r.width / 2 - tip.offsetWidth / 2, 8, innerWidth - tip.offsetWidth - 8))}px,${Math.round(top)}px)`;
       tip.classList.add("is-on");
     };

@@ -485,17 +485,17 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .flow text{font-family:var(--sans);font-weight:620;letter-spacing:-.01em;text-anchor:middle;dominant-baseline:central;fill:#fff}
 
 /* ---------- contact ---------- */
-.contact{display:flex;align-items:center;overflow:hidden auto}
+.contact{display:flex;align-items:center;overflow:hidden auto;padding-bottom:calc(var(--railh) + 100px)}
 .contact__map{position:absolute;inset:0;width:100%;height:100%;-webkit-mask-image:linear-gradient(90deg,transparent 34%,#000 62%);mask-image:linear-gradient(90deg,transparent 34%,#000 62%);pointer-events:none}
 .contact__inner{position:relative;z-index:2;width:min(100%,860px)}
-/* the side projects hide behind the bottom edge and jump up when you point at them */
+/* the side projects stand whole on the bottom edge and hop when you point at them */
 .peek{position:absolute;z-index:3;left:var(--pad);bottom:var(--railh);display:flex;gap:10px;height:104px;padding:0 6px;align-items:flex-end;overflow:hidden;overflow:clip;pointer-events:none}
 .peek button{flex:none;width:64px;height:84px;margin:0;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;transform:translateY(100%);transition:transform .5s var(--spring)}
 .peek img{display:block;width:64px;height:64px;border-radius:24%;transform:rotate(var(--a,0deg));transition:transform .4s var(--spring);filter:drop-shadow(0 0 1px rgba(11,19,64,.35))}
-.contact.is-on .peek button{transform:translateY(var(--y,50px));transition-delay:var(--d,0s)}
-.contact.is-on .peek button:is(:hover,:focus-visible){transform:translateY(8px);transition-delay:0s}
+.contact.is-on .peek button{transform:translateY(var(--y,0px));transition-delay:var(--d,0s)}
+.contact.is-on .peek button:is(:hover,:focus-visible){transform:translateY(-16px);transition-delay:0s}
 .peek button:is(:hover,:focus-visible) img{transform:none}
-.peek button:nth-child(3n+1){--y:46px;--a:-7deg}.peek button:nth-child(3n+2){--y:54px;--a:5deg}.peek button:nth-child(3n){--y:42px;--a:-3deg}
+.peek button:nth-child(3n+1){--y:-6px;--a:-7deg}.peek button:nth-child(3n+2){--y:-1px;--a:5deg}.peek button:nth-child(3n){--y:-10px;--a:-3deg}
 .peek button:nth-child(2n){--d:.12s}.peek button:nth-child(5n){--d:.22s}.peek button:nth-child(4n+3){--d:.3s}
 .app .win__bar{gap:12px}
 .app .win__bar img{width:30px;height:30px;border-radius:24%;flex:none}
