@@ -810,12 +810,12 @@
     const log = $("#agentLog"), pipe = $("#agentPipe"), day = $("#agentDay"), spark = $("#agentSpark");
     const names = { whatsapp: "WhatsApp", telegram: "Telegram", email: "Email", linkedin: "LinkedIn", webchat: "Webchat" }, keys = Object.keys(names), DAYS = 30;
     const cap = (v) => v[0].toUpperCase() + v.slice(1);
-    let timer = 0, running = false, ran = false, today = 0;
+    let timer = 0, running = false, ran = false, today = 0; const START = 0.12; // the window never shows up empty: the first days are already there
     const showDay = () => { day.textContent = `${t("agent.day")} ${today} ${t("agent.of")} ${DAYS}`; };
     onLang.push(showDay);
-    function run() {
+    function run(from = START) { // a replay asked for by the visitor starts at day 1
       cancelAnimationFrame(timer); running = ran = true; log.innerHTML = "";
-      const total = 250000, lines = DAYS * 3, pts = [], curve = (f) => total * f * f * (3 - 2 * f), ROW = 26; let i = 0, f = 0, last = 0;
+      const total = 250000, lines = DAYS * 3, pts = [], curve = (f) => total * f * f * (3 - 2 * f), ROW = 26; let i = 0, f = from, last = 0;
       const dot = (f) => `${(f * 300).toFixed(2)},${(50 - (curve(f) / total) * 46).toFixed(2)}`;
       const tick = (now) => {
         f = reduce ? 1 : Math.min(1, f + (last ? Math.min(100, now - last) : 0) / 9900); last = now;
@@ -833,25 +833,24 @@
       };
       tick(performance.now());
     }
-    $("#agentRun").addEventListener("click", () => { run(); if (V) goTo($("#agent .win")); });
+    $("#agentRun").addEventListener("click", () => { run(0); if (V) goTo($("#agent .win")); });
     const sec = $("#agent");
     io.observe(sec);
     sec.addEventListener("enter", () => { if (!ran && !running) run(); });
   })();
 
-  /* ---------------- counters ---------------- */
+  /* ---------------- figures: each one rolls to its digits as it comes into view ----------------
+     The text is always the real figure; only transforms move, and the plain text comes back at the end. */
   (() => {
-    const sec = $("#records"); io.observe(sec);
-    let done = false;
-    sec.addEventListener("enter", () => {
-      if (done || reduce) return; done = true;
-      $$("[data-count]", sec).forEach((el) => {
-        const b = el.closest("b"); b.style.minWidth = b.offsetWidth + "px";
-        const to = parseFloat(el.dataset.count), dec = +(el.dataset.dec || 0), t0 = performance.now(), dur = 1600;
-        const f = (now) => { const p = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - p, 3); const n = (to * e).toFixed(dec); if (el.textContent !== n) el.textContent = n; if (p < 1) requestAnimationFrame(f); };
-        requestAnimationFrame(f);
-      });
-    });
+    if (reduce) return;
+    const roll = (el) => {
+      const text = el.textContent; let n = 0;
+      el.innerHTML = [...text].map((c) => (/\d/.test(c) ? `<span class="dg"><span class="dg__r" data-a="${(+c + 8) % 10}" data-b="${(+c + 9) % 10}">${c}</span></span>` : c)).join("");
+      const all = $$(".dg__r", el).map((d) => d.animate([{ transform: "translateY(200%)" }, { transform: "none" }], { duration: 1100, delay: n++ * 90, easing: "cubic-bezier(.16,1,.3,1)", fill: "backwards" }).finished);
+      Promise.allSettled(all).then(() => { el.textContent = text; });
+    };
+    const seen = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) { seen.unobserve(en.target); $$("[data-count]", en.target).forEach(roll); } }), { threshold: 0.05 });
+    $$("#records .board li").forEach((li) => { if ($("[data-count]", li)) seen.observe(li); });
   })();
 
   /* ---------------- terrain ---------------- */
@@ -1039,11 +1038,27 @@
   /* ---------------- Metrix tabs ---------------- */
   (() => {
     const tabs = $$('.tabs [role="tab"]'), IDS = ["market-entry", "go-to-market", "localization", "revenue-operations"];
+    const bar = $(".tabs"), sec = $("#metrix");
+    const slide = () => { // the pill is a window cut in a dark layer, so moving it never touches the layout
+      const on = tabs.find((x) => x.getAttribute("aria-selected") === "true"), W = bar.offsetWidth, H = bar.offsetHeight; if (!W) return;
+      [["--pt", on.offsetTop], ["--pl", on.offsetLeft], ["--pr", W - on.offsetLeft - on.offsetWidth], ["--pb", H - on.offsetTop - on.offsetHeight]].forEach(([k, v]) => bar.style.setProperty(k, v + "px"));
+    };
+    const build = (arriving) => { // the open service draws itself. On arrival the boxes are already there and only the lines draw
+      if (reduce) return;
+      const pane = $(".tabpanes [role=tabpanel]:not([hidden])"), ease = "cubic-bezier(.16,1,.3,1)";
+      if (!arriving) $("p", pane).animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: ease });
+      if (!arriving) $$(".flow g", pane).forEach((g, i) => g.animate([{ opacity: 0.4, transform: "scale(.92)" }, { opacity: 1, transform: "none" }], { duration: 320, delay: i * 25, easing: ease, fill: "backwards" }));
+      $$(".flow path", pane).forEach((p, i) => { const L = p.getTotalLength(); p.animate([{ strokeDasharray: `0 ${L}`, opacity: 0 }, { opacity: 1, offset: 0.1 }, { strokeDasharray: `${L} 0`, opacity: 1 }], { duration: 480, delay: 60 + i * 25, easing: ease, fill: "backwards" }); });
+    };
     const select = (t) => {
       tabs.forEach((x) => { const on = x === t; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; document.getElementById(x.getAttribute("aria-controls")).hidden = !on; });
     };
-    const pick = (t) => { select(t); try { history.replaceState(null, "", `${location.pathname}?service=${IDS[tabs.indexOf(t)]}#metrix`); } catch {} }; // the address opens the same service
+    const pick = (t) => { if (t.getAttribute("aria-selected") === "true") return; select(t); slide(); build(); try { history.replaceState(null, "", `${location.pathname}?service=${IDS[tabs.indexOf(t)]}#metrix`); } catch {} }; // the address opens the same service
     const first = tabs[IDS.indexOf(new URLSearchParams(location.search).get("service"))]; if (first) select(first);
+    const over = bar.appendChild(Object.assign(document.createElement("div"), { className: "tabs__on", ariaHidden: "true" }));
+    const place = () => { bar.classList.remove("is-live"); bar.classList.add("is-set"); over.replaceChildren(...tabs.map((x) => Object.assign(document.createElement("span"), { textContent: x.textContent }))); slide(); requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.add("is-live"))); };
+    place(); new ResizeObserver(place).observe(bar); onLang.push(place);
+    let drawn = false; io.observe(sec); sec.addEventListener("enter", () => { if (!drawn) { drawn = true; build(true); } });
     tabs.forEach((t, i) => {
       t.addEventListener("click", () => pick(t));
       t.addEventListener("keydown", (e) => {
@@ -1287,12 +1302,12 @@
     }
     let fitW = innerWidth;
     addEventListener("resize", () => { if (made && (!V || innerWidth !== fitW)) fit(); fitW = innerWidth; });
-    function generate(instant) {
+    function generate(instant, head) { // head: how much is already written when the section arrives
       cancelAnimationFrame(timer); made = true; typed = false;
       parts = slopParts().map(([txt, kind]) => [Array.from(txt), kind]);
-      total = parts.reduce((n, p) => n + p[0].length, 0); shown = instant || reduce ? total : 0;
+      total = parts.reduce((n, p) => n + p[0].length, 0); shown = instant || reduce ? total : Math.floor(total * (head || 0));
       fit(); render();
-      let at = 0, last = 0, y = 0; out.scrollTop = 0;
+      let at = shown, last = 0, y = 0; out.scrollTop = 0;
       const type = (now) => {
         const dt = last ? Math.min(100, now - last) : 0; last = now; at = Math.min(total, at + dt / 6); // 167 letters a second
         if (Math.floor(at) !== shown) { shown = Math.floor(at); typed = true; render(); }
@@ -1305,7 +1320,7 @@
     gen.addEventListener("click", () => generate(false));
     hl.addEventListener("click", () => { const on = out.classList.toggle("hl"); hl.setAttribute("aria-pressed", on ? "true" : "false"); });
     const sec = $("#slop"); io.observe(sec);
-    sec.addEventListener("enter", () => { if (!made) generate(false); });
+    sec.addEventListener("enter", () => { if (!made) generate(false, 0.4); });
     onLang.push(() => { if (made) generate(true); });
   })();
 
@@ -2277,20 +2292,53 @@
     document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
   })();
 
+  // a dialog grows out of the button that opened it
+  const growFrom = (dlg, el) => { const r = el && el !== document.body && el.getBoundingClientRect(); dlg.style.transformOrigin = r && r.width ? `${Math.round(r.left + r.width / 2 - dlg.offsetLeft)}px ${Math.round(r.top + r.height / 2 - dlg.offsetTop)}px` : ""; };
+
   /* ---------------- side projects, peeking over the bottom edge of the last section ---------------- */
   const APPS = [["metrixai", "Metrix One AI", "https://metrixoneai.pages.dev/escritorio/?passeio"], ["mensal", "Mensal Pet", "https://mensal-pet.pages.dev/"], ["starcraft", "Better StarCraft Remastered", "https://github.com/rpradocamargo/better-starcraft-remastered"], ["fonu", "Fonu", "https://fonu.pages.dev/"], ["redragon", "Better Redragon King Pro 4K", "https://apps.microsoft.com/detail/9PJXPV4TKCRQ"], ["legado", "Legado", "https://legado-duf.pages.dev/"], ["taskbar", "Taskbar Calendar", "https://rpcamargo.com/taskbar-calendar/"], ["sc2", "SC2 Optimizer", "https://apps.microsoft.com/detail/9PCBL6F3K6W6"], ["partner", "PartnerPilot", "https://partner-pilot.pages.dev/"]];
   (() => {
     const box = $("#peek"), dlg = $("#app"); let at = 0;
     box.innerHTML = APPS.map(([id, name], i) => `<button type="button" data-app="${i}" title="${name}" aria-label="${name}" aria-haspopup="dialog"><img src="/apps/${id}.webp" alt="" width="72" height="72" loading="lazy" draggable="false"></button>`).join("");
-    const show = (i) => {
-      at = (i + APPS.length) % APPS.length; const [id, name, url] = APPS[at];
-      $("#appIcon").src = `/apps/${id}.webp`; $("#appShot").src = `/apps/${id}-shot.webp`; $("#appH").textContent = name; $("#appTxt").textContent = t("apps")[id]; $("#appOpen").href = url;
+    const shotOf = (i) => { const im = new Image(); im.src = `/apps/${APPS[(i + APPS.length) % APPS.length][0]}-shot.webp`; return im; };
+    const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+    const show = (i, dir) => { // name, text and link change at once; only the picture waits for its file, on a plain ground
+      const n = at = (i + APPS.length) % APPS.length, [id, name, url] = APPS[n], shot = $("#appShot"), txt = $("#appTxt"), im = shotOf(n);
+      const move = (el) => { if (dir && !reduce) el.animate([{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: "none" }], { duration: 340, easing: "cubic-bezier(.16,1,.3,1)" }); };
+      $("#appIcon").src = `/apps/${id}.webp`; $("#appH").textContent = name; txt.textContent = t("apps")[id]; $("#appOpen").href = url; move(txt);
+      const wait = setTimeout(() => { if (at === n) shot.src = BLANK; }, 60);
+      im.decode().catch(() => {}).then(() => { clearTimeout(wait); if (at === n) { shot.src = im.src; move(shot); } });
+      shotOf(n + 1); shotOf(n - 1);
     };
-    box.addEventListener("click", (e) => { const b = e.target.closest("[data-app]"); if (b) { show(+b.dataset.app); dlg.showModal(); $("#appOpen").focus({ preventScroll: true }); } });
-    $("#appPrev").addEventListener("click", () => show(at - 1)); $("#appNext").addEventListener("click", () => show(at + 1));
+    box.addEventListener("click", (e) => { const b = e.target.closest("[data-app]"); if (b) { show(+b.dataset.app); dlg.showModal(); growFrom(dlg, b); $("#appOpen").focus({ preventScroll: true }); } });
+    $("#appPrev").addEventListener("click", () => show(at - 1, -1)); $("#appNext").addEventListener("click", () => show(at + 1, 1));
     $("#appClose").addEventListener("click", () => dlg.close());
     dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
-    dlg.addEventListener("keydown", (e) => { if (e.key === "ArrowLeft") show(at - 1); else if (e.key === "ArrowRight") show(at + 1); else return; e.preventDefault(); e.stopPropagation(); });
+    dlg.addEventListener("keydown", (e) => { if (e.key === "ArrowLeft") show(at - 1, -1); else if (e.key === "ArrowRight") show(at + 1, 1); else return; e.preventDefault(); e.stopPropagation(); });
+  })();
+
+  /* ---------------- names of the icons ----------------
+     The first one waits a moment, the next ones show at once. The accessible name stays in aria-label. */
+  (() => {
+    const tip = document.body.appendChild(Object.assign(document.createElement("div"), { className: "tip", ariaHidden: "true" }));
+    const els = $$(".social a, .peek button"); let timer = 0, at = null, left = 0, tabbed = false;
+    els.forEach((el) => { el.dataset.tip = el.title; el.removeAttribute("title"); });
+    const show = (el) => {
+      tip.textContent = el.dataset.tip;
+      const r = el.getBoundingClientRect(), box = el.closest(".peek"), top = !box ? r.bottom + 8 : (V ? r.top : box.getBoundingClientRect().bottom - 76) - tip.offsetHeight - 8; // under the social icons, clear of the buttons. A peeking icon is still on its way up
+      tip.style.transform = `translate(${Math.round(clamp(r.left + r.width / 2 - tip.offsetWidth / 2, 8, innerWidth - tip.offsetWidth - 8))}px,${Math.round(top)}px)`;
+      tip.classList.add("is-on");
+    };
+    const hide = () => { clearTimeout(timer); if (tip.classList.contains("is-on")) left = performance.now(); at = null; tip.classList.remove("is-on"); };
+    els.forEach((el) => {
+      el.addEventListener("pointerenter", (e) => { if (e.pointerType !== "mouse") return; clearTimeout(timer); at = el; const now = performance.now() - left < 300; timer = setTimeout(() => { if (at === el) show(el); }, now ? 0 : 220); });
+      el.addEventListener("pointerleave", hide); el.addEventListener("pointerdown", hide);
+      el.addEventListener("focus", () => { if (tabbed && el.matches(":focus-visible")) show(el); }); el.addEventListener("blur", hide);
+    });
+    // only Tab brings a name up: focus that comes back from a closed dialog does not. Escape puts it away
+    addEventListener("keydown", (e) => { tabbed = e.key === "Tab"; if (e.key === "Escape") hide(); }, true);
+    addEventListener("pointerdown", () => { tabbed = false; }, true);
+    track.addEventListener("scroll", hide, { passive: true });
   })();
 
   /* ---------------- terminal ---------------- */
@@ -2376,7 +2424,7 @@ spotify   <a href="https://open.spotify.com/artist/1QqifZdViH8ZP4OgJWzVfN" targe
       opener = document.activeElement;
       if (!$("#term").hidden) $("#termClose").click();
       form.hidden = false; done.hidden = true; status.textContent = ""; status.classList.remove("is-err");
-      openedAt = Date.now(); dlg.showModal(); f.name.focus();
+      openedAt = Date.now(); if (!dlg.open) { dlg.showModal(); growFrom(dlg, opener); } f.name.focus();
     }
     function close() { dlg.close(); }
     dlg.addEventListener("close", () => { const o = opener && opener.isConnected && opener.offsetParent ? opener : $("#mailOpen"); o && o.focus({ preventScroll: true }); });

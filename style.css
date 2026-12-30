@@ -56,7 +56,7 @@ kbd{font-family:var(--mono);font-size:.8em;border-radius:4px;padding:.1em .45em;
 .lang{display:inline-flex;margin-right:8px}
 .lang button{position:relative;min-width:40px;height:44px;border:0;background:none;cursor:pointer;font-size:var(--t-s);font-weight:500;border-radius:var(--r-s)}
 .lang button::after{content:"";position:absolute;left:10px;right:10px;bottom:9px;height:2px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .35s var(--out)}
-.lang button:hover::after{transform:scaleX(.5)}
+@media (hover:hover){.lang button:hover::after{transform:scaleX(.5)}}
 .lang button[aria-pressed="true"]::after{transform:none}
 .bar__btn{display:inline-flex;align-items:center;gap:9px;height:44px;padding:0 20px;border:0;border-radius:var(--r-pill);background:none;box-shadow:inset 0 0 0 1.5px var(--rule);font-size:var(--t-s);font-weight:600;cursor:pointer;transition:box-shadow .2s,transform .12s}
 .bar__btn:hover{box-shadow:inset 0 0 0 1.5px currentColor}
@@ -93,8 +93,10 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 /* ---------- buttons ---------- */
 .btn{position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:clamp(54px,7vh,64px);padding:0 clamp(26px,2.2vw,34px);border:0;border-radius:var(--r-pill);background:none;color:var(--fg);box-shadow:inset 0 0 0 1.5px currentColor;text-decoration:none;font-size:16px;font-weight:620;letter-spacing:-.005em;cursor:pointer;transition:transform .14s,color .28s}
 .btn::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--btn-hover,var(--fg));transform:translateX(-101%);transition:transform .5s var(--out)}
-.btn:hover{color:var(--btn-hover-fg,var(--ground))}
-.btn:hover::before{transform:none}
+@media (hover:hover){ /* on touch screens the hover colour would stay after the tap */
+  .btn:hover{color:var(--btn-hover-fg,var(--ground))}
+  .btn:hover::before{transform:none}
+}
 .btn:active{transform:scale(.97)}
 .btn--ink{background:var(--fg);color:var(--ground);box-shadow:none;--btn-hover:var(--signal);--btn-hover-fg:var(--night)}
 .btn--hot{background:var(--signal);color:var(--night);box-shadow:none;--btn-hover:#fff;--btn-hover-fg:var(--night)}
@@ -396,14 +398,20 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .board{position:relative;z-index:2;display:grid;grid-auto-flow:column;grid-template-rows:auto auto;grid-auto-columns:max-content;gap:clamp(28px,6.4vh,72px) clamp(48px,5vw,96px);align-items:start}
 .board li{contain:layout}
 .board b{display:block;font-weight:660;font-stretch:72%;font-size:clamp(64px,17.5vh,190px);line-height:.84;letter-spacing:-.035em;font-variant-numeric:tabular-nums;white-space:nowrap;transition:font-stretch .6s var(--out),color .3s}
-.board li:hover b{color:var(--ipe);font-stretch:78%}
+@media (hover:hover){.board li:hover b{color:var(--ipe);font-stretch:78%}}
 .board p{font-size:var(--t-m);line-height:1.4;color:var(--fg-2);width:max-content;max-width:32ch;margin-top:clamp(10px,2vh,20px);background:var(--ground);box-shadow:0 0 0 5px var(--ground)} /* the lines break around the words, as on a map */
 .board__big{grid-row:span 2;align-self:center}
 .board__big b{font-size:clamp(200px,56vh,620px);font-stretch:66%;color:var(--signal);line-height:.78}
-.board__big:hover b{font-stretch:70%;color:var(--signal)}
+@media (hover:hover){.board__big:hover b{font-stretch:70%;color:var(--signal)}}
 .board__vs i{font-style:normal;font-weight:340;font-size:.42em;letter-spacing:-.02em}
 .board__recent b,.board__awards b{font-size:clamp(44px,10.6vh,116px);line-height:.9}
 .board__recent p{max-width:40ch}
+
+/* figures roll into place: the real digit sits in the line, the two before it wait above */
+.dg{display:inline-block;clip-path:inset(0 -.1em)}
+.dg__r{display:inline-block;position:relative;will-change:transform}
+.dg__r::before,.dg__r::after{position:absolute;left:0;bottom:100%;content:attr(data-b)}
+.dg__r::after{bottom:200%;content:attr(data-a)}
 
 /* ---------- career ---------- */
 .path{width:auto;display:flex;flex-direction:column;justify-content:space-between;gap:3vh;padding-right:0;overflow:clip} /* clip, so the title can stay put while the years go by */
@@ -457,15 +465,23 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .win--metrix .win__body{container-type:inline-size}
 .tabs{display:grid;grid-template-columns:repeat(4,auto);gap:4px;padding:5px;border-radius:28px;background:var(--soft);margin-bottom:24px}
 @container (max-width:590px){.tabs{grid-template-columns:1fr 1fr}}
-.tabs button{font-size:var(--t-s);font-weight:620;border:0;background:none;padding:0 8px;min-height:44px;border-radius:var(--r-pill);cursor:pointer;transition:background .2s,color .2s}
-.tabs button:hover{background:rgba(11,19,64,.08)}
+.tabs button,.tabs__on span{font-size:var(--t-s);font-weight:620;border:0;background:none;padding:0 8px;min-height:44px;border-radius:var(--r-pill);cursor:pointer;transition:background .2s,color .2s}
+@media (hover:hover){.tabs button:hover{background:rgba(11,19,64,.08)}}
 .tabs button[aria-selected="true"]{background:var(--night);color:#fff}
+.tabs.is-set{position:relative}
+.tabs.is-set button[aria-selected="true"]{background:none;color:inherit}
+/* the same labels in white on navy, cut to the open tab: each letter changes colour exactly at the edge of the pill */
+.tabs__on{position:absolute;inset:0;display:grid;grid-template-columns:inherit;gap:inherit;padding:inherit;border-radius:inherit;background:var(--night);color:#fff;pointer-events:none;clip-path:inset(var(--pt) var(--pr) var(--pb) var(--pl) round 22px)}
+.tabs__on span{display:grid;place-items:center;text-align:center}
+.tabs.is-live .tabs__on{transition:clip-path .42s var(--out)}
+@media (forced-colors:active){.tabs__on{display:none}.tabs button[aria-selected="true"]{outline:2px solid Highlight;outline-offset:-2px}}
 .tabpanes p{font-size:clamp(20px,1.8vw,27px);line-height:1.25;font-weight:560;letter-spacing:-.015em;max-width:26em;min-height:2.5em}
 
 .flow{display:block;width:100%;height:auto;margin-top:20px;padding:22px 26px;border-radius:var(--r);background:var(--night)}
 .flow path{fill:none;stroke:#8EA3FF;stroke-width:2.6;stroke-linecap:round}
 .flow rect{fill:var(--night);stroke:#fff;stroke-width:2.4}
 .flow .core rect{fill:var(--cobalt);stroke:var(--cobalt)}
+.flow g{transform-box:fill-box;transform-origin:center}
 .flow text{font-family:var(--sans);font-weight:620;letter-spacing:-.01em;text-anchor:middle;dominant-baseline:central;fill:#fff}
 
 /* ---------- contact ---------- */
@@ -489,17 +505,22 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .app__foot{display:flex;align-items:center;gap:6px;padding:0 26px}
 .app__foot .btn{margin-left:auto}
 .app__go{width:46px;height:46px;border:0;border-radius:50%;background:var(--soft);font-size:24px;line-height:1;cursor:pointer;transition:background .15s}
-.app__go:hover{background:var(--rule)}
+@media (hover:hover){.app__go:hover{background:var(--rule)}}
 .contact__title{font-size:clamp(44px,min(6.6vw,9.8vh),132px);line-height:.98;letter-spacing:-.042em}
 .contact .lede{color:var(--night);max-width:56ch;margin-top:clamp(12px,2vh,22px)}
 .contact .actions{margin-top:clamp(20px,3.6vh,40px)}
 .contact .btn--ink{--btn-hover:#fff}
 .social{display:flex;flex-wrap:wrap;gap:2px;margin:clamp(20px,3.6vh,40px) 0 0 -12px}
 .social a{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;transition:background .2s,color .2s,transform .2s var(--spring)}
-.social a:hover,.social a:focus-visible{background:var(--night);color:#fff}
+.social a:focus-visible{background:var(--night);color:#fff}
+@media (hover:hover){.social a:hover{background:var(--night);color:#fff}}
 .social a:active{transform:scale(.92)}
 .social svg{width:22px;height:22px;display:block;fill:currentColor;border-radius:5px}
 .contact__foot{display:flex;flex-wrap:wrap;align-items:center;gap:0 24px;color:var(--night);max-width:none;margin-top:clamp(4px,1vh,14px)}
+
+/* the name of an icon, right when you point at it */
+.tip{position:fixed;z-index:40;left:0;top:0;padding:7px 13px;border-radius:var(--r-pill);background:var(--night);color:#fff;font-size:13px;font-weight:600;line-height:1.3;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s ease-out}
+.tip.is-on{opacity:1}
 
 /* ---------- terminal ---------- */
 .term{--fg:#fff;--rule:rgba(255,255,255,.2);position:fixed;z-index:50;left:50%;top:50%;width:min(760px,calc(100vw - 32px));height:min(500px,calc(var(--vh) - 150px));transform:translate(-50%,-50%);background:var(--night);color:#fff;border-radius:var(--r-win);box-shadow:0 0 0 1px rgba(255,255,255,.22),0 60px 120px -20px rgba(4,8,30,.8);display:flex;flex-direction:column;font-family:var(--mono);font-size:14px;animation:pop .45s var(--out)}
@@ -507,7 +528,7 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .term-btn{--rule:var(--night);min-height:44px;padding:0;border:0;background:none;font:inherit;font-weight:600;color:inherit;cursor:pointer}
 .term-btn:hover{text-decoration:underline;text-underline-offset:3px}
 .term__x,.mail__x{margin-left:auto;flex:none;font-family:var(--sans);font-size:13px;font-weight:600;border:0;background:none;color:inherit;box-shadow:inset 0 0 0 1.5px var(--rule);border-radius:var(--r-pill);min-height:34px;padding:0 16px;cursor:pointer;transition:background .15s,color .15s}
-.term__x:hover,.mail__x:hover{background:var(--signal);color:var(--night);box-shadow:none}
+@media (hover:hover){.term__x:hover,.mail__x:hover{background:var(--signal);color:var(--night);box-shadow:none}}
 .term__out{flex:1;overflow:auto;padding:16px 18px;line-height:1.6;white-space:pre-wrap;scrollbar-width:thin}
 .term__out .d{color:#AEB9EA}
 .term__out a,.term__out .g{color:#5CE0A8}
@@ -519,9 +540,15 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 
 /* ---------- message ---------- */
 .mail{position:fixed;inset:0;margin:auto;width:min(700px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:0;overflow:auto;transform:none}
-.mail::backdrop{background:rgba(11,19,64,.62)}
-.mail[open]{animation:mailIn .5s var(--out)}
-@keyframes mailIn{from{transform:translateY(28px) scale(.985)}}
+/* a dialog grows from the button that opened it (transform-origin comes from main.js) and leaves faster than it came */
+.mail{opacity:0;scale:.97;transition:opacity .16s ease-out,scale .16s ease-out,overlay .16s allow-discrete,display .16s allow-discrete}
+.mail:not([open]){pointer-events:none}
+.mail[open]{opacity:1;scale:1;transition-duration:.2s,.42s,.42s,.42s;transition-timing-function:ease-out,var(--out),ease,ease}
+@starting-style{.mail[open]{opacity:0;scale:.9}}
+.mail::backdrop{background:rgba(11,19,64,.62);opacity:0;transition:opacity .16s ease-out,overlay .16s allow-discrete,display .16s allow-discrete}
+.mail[open]::backdrop{opacity:1;transition-duration:.3s}
+@starting-style{.mail[open]::backdrop{opacity:0}}
+.app__body{overflow:clip}
 .mail .win__bar{position:sticky;top:0;z-index:1;background:var(--ground)}
 .mail__form,.mail__done{display:grid;gap:20px;padding:24px 28px 28px}
 .mail__h{font-size:clamp(30px,4vw,46px)}
@@ -552,7 +579,9 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 
 /* ---------- menu (phones and short screens) ---------- */
 .menu{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--night);color:#fff}
-.menu[open]{display:flex;flex-direction:column}
+.menu{flex-direction:column;opacity:0;transition:opacity .2s ease-out,overlay .2s allow-discrete,display .2s allow-discrete}
+.menu:not([open]){pointer-events:none}
+.menu[open]{display:flex;opacity:1;transition-duration:0s}
 .menu__top{--fg:#fff;--rule:rgba(255,255,255,.3);display:flex;align-items:center;justify-content:space-between;flex:none;height:calc(var(--barh) + env(safe-area-inset-top));padding:env(safe-area-inset-top) 16px 0;font-weight:650;font-stretch:112%;letter-spacing:-.02em}
 .menu__list{flex:1;display:flex;flex-direction:column;overflow:auto}
 .menu__list a{--fg:var(--night);flex:1 0 46px;display:flex;align-items:center;padding:0 16px;background:var(--ground);color:var(--fg);text-decoration:none;font-weight:660;font-size:clamp(20px,3.4svh,30px);letter-spacing:-.025em;font-stretch:112%;transition:font-stretch .4s var(--out)}
@@ -585,7 +614,7 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
   .offline h2{font-size:clamp(32px,min(3.5vw,7vh),46px)}
   .edu div{font-size:14px}
   .now .col--text{flex-basis:37vw;max-width:37vw}
-  .tabs button{padding:0 8px;font-size:13px}
+  .tabs button,.tabs__on span{padding:0 8px;font-size:13px}
   .contact__map{opacity:.5}
 }
 
@@ -635,7 +664,7 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
   .slopgen__btns{flex-wrap:nowrap}
   .slopgen__btns .btn{flex:1 1 auto;padding:0 8px;font-size:14px;letter-spacing:-.015em}
   .tabs{grid-template-columns:auto auto}
-  .tabs button{font-size:14px;letter-spacing:-.02em;padding:0 4px}
+  .tabs button,.tabs__on span{font-size:14px;letter-spacing:-.02em;padding:0 4px}
   .agentui__log li > :last-child{overflow:hidden;text-overflow:ellipsis}
   .vs,.vs tbody,.vs tr{display:block}
   .vs thead{display:none}
@@ -822,3 +851,4 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .st__loops{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}.st__loops button{width:auto}.is-edit .st__panel{flex:none}.st__edit{height:340px;flex:none}.st__panel{flex:1}}
 .synth__btns .listen{margin-left:auto;width:46px;padding:0;justify-content:center;box-shadow:none;background:none;color:var(--fg)}.synth__btns .listen svg{width:24px;height:24px;margin:0}.synth__btns .listen:hover{background:var(--soft);color:var(--fg)}
 @media (max-width:1100px){.synth__btns .btn:not(.listen){padding:0 13px}.synth__btns{gap:6px}}
+@media (prefers-reduced-motion:reduce){.mail,.mail[open],.mail::backdrop,.menu,.tabs.is-live .tabs__on,.tip{transition:none}}
