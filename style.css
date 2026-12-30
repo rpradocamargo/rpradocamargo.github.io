@@ -367,6 +367,14 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 
 /* ---------- now: pull a partner and the network follows ---------- */
 .now{display:flex;align-items:center;justify-content:space-between;gap:3vw}
+.stream{position:absolute;left:0;top:0;overflow:visible;fill:none;stroke-width:4;pointer-events:none}
+.stream path:first-of-type{stroke:var(--rule)}.stream path+path{stroke-dasharray:1 1}
+.now .col--text,.net{position:relative}
+@media (min-width:901px) and (min-height:621px){ /* the last stop of the career: heading above the line, text below, like every job before it */
+  .now .col--text{align-self:stretch;margin-top:calc(-1*(var(--barh) + clamp(6px,2.4vh,36px)))}
+  .now h2{position:absolute;left:0;right:0;bottom:calc(100% - var(--line,50vh) + 38px);margin:0}
+  .now .lede{position:absolute;left:0;right:0;top:calc(var(--line,50vh) + 34px);margin:0}
+}
 .net{flex:0 1 min(54vw,calc((100vh - 210px)*1.16));min-width:0;height:auto;overflow:visible;touch-action:none}
 .net path{stroke:var(--night);stroke-width:2.4;stroke-linecap:round}
 .node{cursor:grab}
@@ -376,7 +384,7 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .node text{font-family:var(--sans);font-size:18px;font-weight:620;letter-spacing:-.01em;text-anchor:middle;dominant-baseline:central;fill:var(--night);pointer-events:none;user-select:none;-webkit-user-select:none}
 .node:hover rect,.node.held rect{fill:var(--ipe)}
 .node--core circle{fill:var(--cobalt)}
-.node--core text{fill:#fff;font-size:27px;font-weight:660;font-stretch:112%}
+.node--core text{opacity:var(--g,1);fill:#fff;font-size:27px;font-weight:660;font-stretch:112%}
 
 /* ---------- AI agent ---------- */
 .agent{display:flex;align-items:center;justify-content:space-between;gap:clamp(32px,4.5vw,88px)}
@@ -417,8 +425,10 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 .path{width:auto;display:flex;flex-direction:column;justify-content:space-between;gap:3vh;padding-right:0;overflow:clip} /* clip, so the title can stay put while the years go by */
 .path__head{position:sticky;left:var(--pad);z-index:2;width:max-content;max-width:calc(100vw - 2*var(--pad))}
 .timeline{position:relative;width:max-content}
-.timeline__rail{position:absolute;left:0;right:0;top:calc(50% - 2px);height:4px;border-radius:2px;background:var(--rule)}
-.timeline__rail i{position:absolute;inset:0;background:var(--signal);transform-origin:left;transform:scaleX(var(--tp,0))}
+.timeline__rail{position:absolute;left:0;right:0;top:calc(50% - 16px);height:32px;overflow:hidden}
+.timeline__rail svg{position:absolute;left:0;top:0;fill:none;stroke:var(--rule);stroke-width:4}
+.timeline__rail div{position:absolute;inset:0;overflow:hidden;transform:translateX(calc((var(--tp,0) - 1)*100%));will-change:transform}
+.timeline__rail div svg{stroke:var(--signal);transform:translateX(calc((1 - var(--tp,0))*100%));will-change:transform}
 .timeline__list{display:flex;position:relative;padding-right:var(--pad)}
 .timeline__list li{position:relative;width:min(23vw,372px);min-width:276px;flex:none;height:min(58vh,540px)}
 .tl__card{position:absolute;left:0;right:26px}
@@ -705,8 +715,10 @@ h2{font-weight:640;font-size:var(--t-h2);line-height:1;letter-spacing:-.032em;fo
 
   .path__head{position:static;width:auto;max-width:none}
   .timeline{width:auto}
-  .timeline__rail{left:9px;right:auto;top:8px;bottom:0;width:4px;height:auto}
-  .timeline__rail i{transform-origin:top;transform:scaleY(var(--tp,0))}
+  .timeline__rail{left:0;right:auto;top:8px;bottom:calc(-40px - var(--extra,0px));width:22px;height:auto}
+  .timeline__rail div{transform:translateY(calc((var(--tp,0) - 1)*100%))}
+  .timeline__rail div svg{transform:translateY(calc((1 - var(--tp,0))*100%))}
+  .now .col--text{padding-left:40px}
   .timeline__list{flex-direction:column;gap:34px;padding:0}
   .timeline__list li{width:auto;min-width:0;height:auto;padding-left:40px;display:flex;flex-direction:column}
   .tl__card{position:static}

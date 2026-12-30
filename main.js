@@ -64,14 +64,14 @@
     ["2021", "BitForex", "Intl. BD & Partnerships Manager"],
     ["2022", "Konnect Insights", "Lead, Strategic Partnerships LATAM"],
     ["2025", "LATOKEN", "AI Sales Automation Consultant"],
-    ["2025", "Konnect Insights", "Head of Strategic Alliances & GTM", true],
     ["2025", "IBPAD", "Sales Structure & CRM Advisor"],
     ["2025", "Sonic Minds", "Advisor"],
+    [null, "Konnect Insights", "Head of Strategic Alliances & GTM"], // where he is today: the line goes on into the next section
   ];
   const tl = $("#timeline");
   const renderTimeline = () => {
     const txt = t("roles");
-    tl.innerHTML = roles.map(([y, co, ro, now], i) => `<li><span class="tl__yr">${y}</span><i class="tl__node"></i><div class="tl__card"><p class="tl__co">${co}</p><p class="tl__ro">${ro}${now ? `, ${t("tl.now")}` : ""}</p>${txt[i][0] ? `<p class="tl__tx">${txt[i][0]}</p>` : ""}<p class="tl__pl">${txt[i][1]}</p></div></li>`).join("");
+    tl.innerHTML = roles.map(([y, co, ro, now], i) => `<li><span class="tl__yr">${y || t("tl.year")}</span><i class="tl__node"></i><div class="tl__card"><p class="tl__co">${co}</p><p class="tl__ro">${ro}${now ? `, ${t("tl.now")}` : y ? "" : `, ${t("tl.since")}`}</p>${txt[i][0] ? `<p class="tl__tx">${txt[i][0]}</p>` : ""}<p class="tl__pl">${txt[i][1]}</p></div></li>`).join("");
   };
   onLang.push(renderTimeline);
 
@@ -137,6 +137,7 @@
     const cards = $$(PARTS, p).map((c) => { const r = c.getBoundingClientRect(); return [r.top - top - pad, r.bottom - top]; }).filter((c) => c[1] > c[0] + pad);
     for (let x = 0; ;) {
       const next = cards.find((c) => c[1] > x + vh + 4 && c[0] > x + vh * 0.18);
+      if (p.id === "path" && next && next === cards[cards.length - 1]) { list.push(Math.round((cards.find((c) => c[0] >= end - 4) || next)[0])); break; } // today's role never stands alone on the last screen
       if (!next) { if (end - x > 40) list.push(end); break; }
       list.push(x = Math.round(next[0]));
     }
@@ -310,8 +311,26 @@
      over it shows exactly which part of the site is on screen. Click a clip to go there, drag to scrub. */
   const bar = $("#bar"), rail = $("#rail"), railView = $("#railView"), clips = $$("#rail a"), themeMeta = $('meta[name="theme-color"]');
   const timeline = $(".timeline"), tlItems = () => $$("li", tl);
+  /* the career is one line: it bends from job to job, leaves its section, crosses into the next one and ends as Konnect Insights.
+     Drawn from where the jobs really are, so it follows the language, the font and the window. */
+  const tRail = $(".timeline__rail"), nowEl = $("#now"), flow = { q: reduce ? 1 : 0, y: 0 };
+  function drawLine() {
+    if (!timeline.offsetWidth) return;
+    const W = tRail.offsetWidth, H = tRail.offsetHeight, A = V ? 5 : 10, mid = V ? W / 2 : H / 2, pts = tlItems().map((li) => (V ? li.offsetTop + 18 - tRail.offsetTop : li.offsetLeft + 11)), end = V ? H : W;
+    const P = (a, b) => (V ? `${b.toFixed(1)} ${a.toFixed(1)}` : `${a.toFixed(1)} ${b.toFixed(1)}`);
+    let d = `M${P(0, mid)}`, at = 0, side = 1;
+    [...pts.filter((x) => x > 1), end].forEach((x, i, all) => { // the last stretch arrives flat, so the next section can pick it up
+      const l = x - at, last = i === all.length - 1; d += `C${P(at + l * 0.36, mid + (i ? side * A * 1.3 : 0))} ${P(x - l * 0.36, mid + (last ? 0 : side * A * 1.3))} ${P(x, mid)}`; at = x; side = -side; });
+    $$("svg", tRail).forEach((s) => { s.setAttribute("width", W); s.setAttribute("height", H); $("path", s).setAttribute("d", d); });
+    const p = nowEl.getBoundingClientRect(), r = tRail.getBoundingClientRect(), path = $("#path").getBoundingClientRect();
+    flow.y = V ? r.left + W / 2 - p.left : r.top + H / 2 - path.top;
+    nowEl.style.setProperty("--line", flow.y.toFixed(1) + "px");
+    if (flow.measure) flow.measure();
+  }
+  onLang.push(drawLine);
+  if (window.ResizeObserver) { let q = 0; const ro = new ResizeObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; drawLine(); }); }); [timeline, nowEl, $("#net"), $(".col--text", nowEl), $("#path")].forEach((el) => ro.observe(el)); }
   // text and windows travel at slightly different speeds while a section slides in
-  const layers = panels.map((p) => [...$$(".col--text", p).map((el) => [el, 0.05]), ...$$(".win, .net", p).map((el) => [el, 0.13])]);
+  const layers = panels.map((p) => p.id === "now" ? [] /* tied to the career line */ : [...$$(".col--text", p).map((el) => [el, 0.05]), ...$$(".win, .net", p).map((el) => [el, 0.13])]);
   let active = null, resting = panels[0], restX = 0, landing = null, barPanel = null;
   function setActive(p) {
     if (p === active) return;
@@ -355,8 +374,9 @@
     }
     // career line: fills up to the middle of the screen
     if (timeline.offsetWidth) {
-      const r = timeline.getBoundingClientRect(), head = V ? innerHeight * 0.6 : innerWidth * 0.5, f = V ? (head - r.top) / r.height : (head - r.left) / r.width;
-      timeline.style.setProperty("--tp", clamp(f, 0, 1).toFixed(4));
+      const r = tRail.getBoundingClientRect(), n = nowEl.getBoundingClientRect(), size = V ? innerHeight : innerWidth, near = V ? n.top : n.left, head = size * ((V ? 0.6 : 0.5) + 0.36 * clamp(2 - near / size, 0, 1)) /* it runs ahead on the last screen, so today's role is lit when the career comes to rest */, f = clamp(V ? (head - r.top) / r.height : (head - r.left) / r.width, 0, 1);
+      timeline.style.setProperty("--tp", f.toFixed(5));
+      if (!reduce) flow.q = clamp((head - near) / head, 0, 1); // 1 when the section rests on screen
       tlItems().forEach((li) => { const b = li.getBoundingClientRect(); li.classList.toggle("past", (V ? b.top + 16 : b.left) <= head); });
     }
     if (reduce) return;
@@ -763,9 +783,12 @@
 
   /* ---------------- partner network: springs. Pull a partner and the rest follows ---------------- */
   (() => {
-    const svg = $("#net"), links = $("#netLinks"), isVis = watch(svg), NS = "http://www.w3.org/2000/svg";
+    const svg = $("#net"), links = $("#netLinks"), isVis = watch($("#now")), stream = $("#stream"), [bed, ink] = $$("path", stream), dye = $("#streamInk"), NS = "http://www.w3.org/2000/svg";
     const nodes = $$(".node", svg).map((el, i) => ({ el, hx: +el.dataset.x, hy: +el.dataset.y, x: +el.dataset.x, y: +el.dataset.y, vx: 0, vy: 0, i, core: el.classList.contains("node--core") }));
     const core = nodes.find((n) => n.core), rest = nodes.filter((n) => !n.core);
+    // on phones the line comes from above, so the partners at the top leave it room
+    const homes = () => nodes.forEach((n) => { const p = V && n.el.dataset.p ? n.el.dataset.p.split(",") : [n.el.dataset.x, n.el.dataset.y]; n.hx = +p[0]; n.hy = +p[1]; });
+    homes(); if (VQ.addEventListener) VQ.addEventListener("change", homes);
     rest.forEach((n) => { n.line = document.createElementNS(NS, "path"); links.append(n.line); });
     const fitBoxes = () => rest.forEach((n) => { const w = $("text", n.el).getComputedTextLength() + 44, r = $("rect", n.el), h = V ? 58 : 52; r.setAttribute("x", -w / 2); r.setAttribute("y", -h / 2); r.setAttribute("width", w); r.setAttribute("height", h); r.setAttribute("rx", h / 2); });
     onLang.push(fitBoxes);
@@ -778,23 +801,40 @@
     const drop = () => { if (held) held.el.classList.remove("held"); held = null; };
     svg.addEventListener("pointerup", drop); svg.addEventListener("pointercancel", drop);
     const DRAG = reduce ? 0.6 : 0.86;
+    // how far the partners are out: the line arrives, its last dot swells into the circle and the partners grow out of it
+    let g = reduce ? 1 : 0, box = null;
+    flow.measure = () => { const s = $("#now").getBoundingClientRect(), n = svg.getBoundingClientRect(), t = $(".col--text", $("#now")).getBoundingClientRect(); box = { x: n.left - s.left, y: n.top - s.top, k: n.width / 720, text: V ? t.bottom - s.top : t.right - s.left }; stream.setAttribute("width", s.width); stream.setAttribute("height", s.height); if (!isVis()) draw(); };
+    const out = (n, a) => core["h" + a] + (n["h" + a] - core["h" + a]) * g;
+    function drawStream() {
+      if (!box || !box.k) return;
+      const x = box.x + core.x * box.k, y = box.y + core.y * box.k, a = flow.y, b = box.text;
+      const d = V ? `M${a} 0V${(b - 12).toFixed(1)}C${a} ${(b + 46).toFixed(1)} ${(x - 52).toFixed(2)} ${(b - 14).toFixed(1)} ${(x - 34).toFixed(2)} ${(b + 52).toFixed(1)}S${(x - 12).toFixed(2)} ${(y - 60).toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)}`
+        : `M0 ${a}C${(b * 0.3).toFixed(1)} ${a} ${(b * 0.45).toFixed(1)} ${a + 9} ${(b * 0.7).toFixed(1)} ${a + 4}S${(x - (x - b) * 0.7).toFixed(2)} ${y.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)}`;
+      bed.setAttribute("d", d); ink.setAttribute("d", d); ink.style.strokeDashoffset = (1 - Math.min(1, flow.q / 0.84)).toFixed(5);
+      dye.setAttribute("x1", 0); dye.setAttribute("y1", 0); dye.setAttribute("x2", V ? 0 : x); dye.setAttribute("y2", V ? y : 0);
+    }
     let last = 0;
     function step(T, k) {
       const keep = Math.pow(DRAG, k);
       for (const n of nodes) {
         if (n === held) continue;
-        let tx = n.hx, ty = n.hy;
-        if (!n.core) { tx += (core.x - core.hx) * 0.55; ty += (core.y - core.hy) * 0.55; if (!reduce) { tx += Math.sin(T * 0.7 + n.i * 1.9) * 5; ty += Math.cos(T * 0.6 + n.i * 2.3) * 5; } }
-        else for (const m of rest) { tx += (m.x - m.hx) * 0.1; ty += (m.y - m.hy) * 0.1; }
+        let tx = out(n, "x"), ty = out(n, "y");
+        if (!n.core) { tx += (core.x - core.hx) * 0.55; ty += (core.y - core.hy) * 0.55; if (!reduce) { tx += Math.sin(T * 0.7 + n.i * 1.9) * 5 * g; ty += Math.cos(T * 0.6 + n.i * 2.3) * 5 * g; } }
+        else for (const m of rest) { tx += (m.x - out(m, "x")) * 0.1; ty += (m.y - out(m, "y")) * 0.1; }
         if (held && !held.core && !n.core) { tx += (held.x - held.hx) * 0.09; ty += (held.y - held.hy) * 0.09; }
         n.vx = (n.vx + (tx - n.x) * 0.055 * k) * keep; n.vy = (n.vy + (ty - n.y) * 0.055 * k) * keep;
         n.x += n.vx * k; n.y += n.vy * k;
       }
     }
     function tick(now) {
+      const k = clamp((flow.q - 0.78) / 0.22, 0, 1); g = k * k * (3 - 2 * k);
       const T = now / 1000, frames = clamp((now - last) / 16.7, 0, 12), n = Math.ceil(frames); last = now;
       for (let i = 0; i < n; i++) step(T, frames / n);
-      nodes.forEach((n) => n.el.setAttribute("transform", `translate(${n.x.toFixed(3)} ${n.y.toFixed(3)})`));
+      draw();
+    }
+    function draw() {
+      drawStream();
+      nodes.forEach((n) => { const s = n.core ? 0.12 + 0.88 * g : g; n.el.setAttribute("transform", `translate(${n.x.toFixed(3)} ${n.y.toFixed(3)}) scale(${s.toFixed(4)})`); if (n.core) n.el.style.setProperty("--g", g.toFixed(3)); });
       rest.forEach((n) => {
         // the line sags towards where the node came from
         const bx = (core.x + n.x) / 2 - n.vx * 5, by = (core.y + n.y) / 2 - n.vy * 5;
