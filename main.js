@@ -2336,16 +2336,16 @@
   const growFrom = (dlg, el) => { const r = el && el !== document.body && el.getBoundingClientRect(); dlg.style.transformOrigin = r && r.width ? `${Math.round(r.left + r.width / 2 - dlg.offsetLeft)}px ${Math.round(r.top + r.height / 2 - dlg.offsetTop)}px` : ""; };
 
   /* ---------------- side projects, standing whole on the bottom edge of the last section ---------------- */
-  const APPS = [["metrixai", "Metrix One AI", "https://metrixoneai.pages.dev/escritorio/?passeio"], ["mensal", "Mensal Pet", "https://mensal-pet.pages.dev/"], ["starcraft", "Better StarCraft Remastered", "https://github.com/rpradocamargo/better-starcraft-remastered"], ["fonu", "Fonu", "https://fonu.pages.dev/"], ["redragon", "Better Redragon King Pro 4K", "https://apps.microsoft.com/detail/9PJXPV4TKCRQ"], ["legado", "Legado", "https://legado-duf.pages.dev/"], ["taskbar", "Taskbar Calendar", "https://rpcamargo.com/taskbar-calendar/"], ["sc2", "SC2 Optimizer", "https://apps.microsoft.com/detail/9PCBL6F3K6W6"], ["partner", "PartnerPilot", "https://partner-pilot.pages.dev/"]];
+  const APPS = [["metrixai", "Metrix One AI", "https://ai.metrixonegroup.com/escritorio/?passeio"], ["viauto", "Viautomática", "https://viautomatica.metrixonegroup.com/"], ["mensal", "Mensal Pet", "https://mensalpet.metrixonegroup.com/"], ["askterms", "AskTerms", "https://askterms.metrixonegroup.com/demo"], ["fonu", "Fonu", "https://fonu.metrixonegroup.com/"], ["seller", "SellerMargin", "https://sellermargin.metrixonegroup.com/"], ["partner", "PartnerPilot", "https://partnerpilot.metrixonegroup.com/"], ["legado", "Legado", "https://legado.metrixonegroup.com/"], ["starcraft", "Better StarCraft Remastered", "https://github.com/rpradocamargo/better-starcraft-remastered"], ["sc2", "SC2 Optimizer", "https://apps.microsoft.com/detail/9PCBL6F3K6W6"], ["redragon", "Better Redragon King Pro 4K", "https://apps.microsoft.com/detail/9PJXPV4TKCRQ"], ["taskbar", "Taskbar Calendar", "https://rpcamargo.com/taskbar-calendar/"]], pic = (f) => `/apps/${f}.webp?v=2`; // raise v when a picture changes
   (() => {
     const box = $("#peek"), dlg = $("#app"); let at = 0;
-    box.innerHTML = APPS.map(([id, name], i) => `<button type="button" data-app="${i}" title="${name}" aria-label="${name}" aria-haspopup="dialog"><img src="/apps/${id}.webp" alt="" width="72" height="72" loading="lazy" draggable="false"></button>`).join("");
-    const shotOf = (i) => { const im = new Image(); im.src = `/apps/${APPS[(i + APPS.length) % APPS.length][0]}-shot.webp`; return im; };
+    box.innerHTML = APPS.map(([id, name], i) => `<button type="button" data-app="${i}" title="${name}" aria-label="${name}" aria-haspopup="dialog"><img src="${pic(id)}" alt="" width="72" height="72" loading="lazy" draggable="false"></button>`).join("");
+    const shotOf = (i) => { const im = new Image(); im.src = pic(APPS[(i + APPS.length) % APPS.length][0] + "-shot"); return im; };
     const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
     const show = (i, dir) => { // name, text and link change at once; only the picture waits for its file, on a plain ground
       const n = at = (i + APPS.length) % APPS.length, [id, name, url] = APPS[n], shot = $("#appShot"), txt = $("#appTxt"), im = shotOf(n);
       const move = (el) => { if (dir && !reduce) el.animate([{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: "none" }], { duration: 340, easing: "cubic-bezier(.16,1,.3,1)" }); };
-      $("#appIcon").src = `/apps/${id}.webp`; $("#appH").textContent = name; txt.textContent = t("apps")[id]; $("#appOpen").href = url; move(txt);
+      $("#appIcon").src = pic(id); $("#appH").textContent = name; txt.textContent = t("apps")[id]; $("#appOpen").href = url; move(txt);
       const wait = setTimeout(() => { if (at === n) shot.src = BLANK; }, 60);
       im.decode().catch(() => {}).then(() => { clearTimeout(wait); if (at === n) { shot.src = im.src; move(shot); } });
       shotOf(n + 1); shotOf(n - 1);
